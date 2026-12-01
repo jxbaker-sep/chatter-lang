@@ -55,3 +55,51 @@ export function add_range over T takes list of T origin to list of T destination
     append n to destination
   end repeat
 end function
+
+# ValueWithIndex: a list item paired with its 1-based position.
+export struct ValueWithIndex over T
+  number index
+  T value
+end struct
+
+# create_indexed_list: pair every item of a list with its 1-based index.
+#
+#   create_indexed_list list of "a", "b"  -> items with index 1, 2 and value "a", "b"
+#
+# Returns a fresh list; the input is unchanged.
+export function create_indexed_list over T takes list of T input returns list of ValueWithIndex of T is
+  constant result is empty list of ValueWithIndex of T
+  repeat with n from 1 to length of input
+    constant value is item n of input
+    append make ValueWithIndex with index n, value value to result
+  end repeat
+  return result
+end function
+
+# sort_by_keys: the 1-based indices that put keys in ascending order.
+#
+# Returns a permutation (usable with apply_permutation), not the sorted items.
+# The sort is stable: equal keys keep their original order. keys is not
+# modified.
+#
+#   keys 3, 1, 2  -> [2, 3, 1]
+export function sort_by_keys takes list of number keys returns list of number is
+  create_indexed_list keys
+  sort it by value of it
+  map it using index of it
+  return it
+end function
+
+# apply_permutation: the items of a list, picked in the order given by a list
+# of 1-based indices.
+#
+#   input "c", "a", "b" with permutation 2, 3, 1  -> ["a", "b", "c"]
+#
+# Returns a fresh list. Runtime error if an index is out of range.
+export function apply_permutation over T takes list of T input with list of number permutation returns list of T is
+  constant output is empty list of T
+  repeat with index in permutation
+    append item index of input to output
+  end repeat
+  return output
+end function

@@ -1,0 +1,4 @@
+use apply_permutation from "std:list"
+constant names is list of "a", "b", "c"
+constant order is list of 2, 9
+apply_permutation names with order
