@@ -25,7 +25,7 @@ raise foo to bar
 ## Design philosophy
 
 ### 1. Read like English, not like code
-Chatter takes its cue from HyperTalk: `say "hello"`, `if x is 5`, `constant foo is 10`, `raise foo to bar`. Verbs come first, named arguments match parameter names verbatim, and block closers can spell themselves out (`end if`, `end function`). Code should narrate what it does.
+Chatter takes its cue from HyperTalk: `say "hello"`, `if x is 5`, `constant foo is 10`, `raise foo to bar`. Verbs come first, arguments after the first are introduced by labels chosen in the function's declaration, and block closers can spell themselves out (`end if`, `end function`). Code should narrate what it does.
 
 ### 2. Explicit beats clever
 When ambiguity creeps in, we pick the path that forces the author to clarify:
@@ -33,8 +33,10 @@ When ambiguity creeps in, we pick the path that forces the author to clarify:
 - Mixing `and` with `or` at the same level? **Compile error, use parens.**
 - Mutating a `constant` binding? **Compile error.**
 - Shadowing an outer variable with a parameter? **Compile error.**
-- Non-boolean in an `if` condition? **Runtime error** (no truthiness).
-- Comparing a number to a string? **Runtime error** (strict equality).
+- Non-boolean in an `if` condition? **Error** (no truthiness).
+- Comparing a number to a string? **Error** (strict equality).
+
+Those last two are compile errors whenever the types are known at compile time, and runtime errors otherwise.
 
 We'd rather annoy the author at write-time than confuse the reader at read-time.
 
@@ -55,7 +57,7 @@ But it's deliberately limited — scoped per function so outer context can't be 
 Source → **Compiler** → Bytecode → **VM**. Each phase is independently testable and swappable. The bytecode is the contract between the two.
 
 ### 6. Errors where they belong
-Syntactic and scope violations → compile time. Type mismatches and arithmetic failures → runtime (for now; a static type checker is on the roadmap). Every error surfaces a clear message and exits non-zero.
+Syntactic and scope violations → compile time. Type mismatches → compile time when the types are known, otherwise runtime. Arithmetic failures → runtime. Every error surfaces a clear message and exits non-zero.
 
 ### 7. Tests that look like users
 Golden files under `tests/chatter/` — drop a `.chatter` and `.expected`, and it's tested. The harness runs the full pipeline, just like a user would. This keeps us honest: if the language feels wrong in a test file, it feels wrong in production.
@@ -67,7 +69,7 @@ Every feature comes from a conversation. The author describes intent (often with
 Features land in small, focused batches. Tests prove they work before we move on. Earlier choices aren't sacred — when `print` stopped fitting the language's voice, it was replaced with `say`. When `==` felt too mathematical, it was swapped for `is`.
 
 ### 10. Simpler now, smarter later
-Ship runtime type checks today, plan compile-time inference tomorrow. Ship strict `and`/`or` evaluation today, consider short-circuit later. Ship `number` as a safe integer, add fractions later. The language grows by answering questions it can answer; the rest waits.
+Runtime type checks came first; compile-time checks followed. `and`/`or` started out strict and now short-circuit. Ship `number` as a safe integer, add fractions later. The language grows by answering questions it can answer; the rest waits.
 
 ---
 

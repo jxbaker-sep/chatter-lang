@@ -25,6 +25,11 @@ end function
 
 constant baz is it
 # baz is now 10
+quadruple bar
+# it is now 24
+
 raise foo to bar
-# Meta-syntactic variable "it" always stores the result of the last statement
+# Meta-syntactic variable "it" stores the result of the last statement that
+# produced one, such as a typed function call. Statements like "say" and
+# "constant" leave it unchanged.
 # it is now 15,625

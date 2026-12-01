@@ -37,7 +37,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 - `number` = signed integer, safe range ±(2^53 − 1) = ±9_007_199_254_740_991. Overflow = runtime error. Number literals may use `_` as a digit separator (e.g. `10_000`, `1_000_000`); `_` is allowed only between digits, no doubles, no leading/trailing.
 - `string` = double-quoted literals.
 - `boolean` = `true` / `false`. Prints as literal `true`/`false`.
-- `list of TYPE` — mutable, ordered, **reference-value** list of scalar elements (TYPE ∈ {number, string, boolean}). Assignment / argument passing / returning aliases the same underlying list (mutations visible via every reference).
+- `list of TYPE` — mutable, ordered, **reference-value** list of elements of any one type. Assignment / argument passing / returning aliases the same underlying list (mutations visible via every reference).
 - Nested lists (`list of list of T`) are supported; parenthesize nested literals: `list of (list of 1), (list of 2)`.
 
 ### Statements
@@ -113,7 +113,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 
 ### Expressions
 - Arithmetic: `+ - * / ** mod`. Standard precedence: `**` > `*/ mod` > `+-`. `mod` is a keyword, same precedence as `*` and `/`, left-associative. **Floored-division modulo** (sign follows divisor, à la Python/Ruby). Result of `a mod b` (when `b > 0`) is always in `[0, b)`. Runtime error on `mod 0`.
-- Equality: `is`, `is not` — value + type comparison. Type mismatch = runtime error (Path A). Lower precedence than arithmetic, higher than logical. (`==` and `!=` are **not** tokens; they cause a tokenisation error.)
+- Equality: `is`, `is not` — value + type comparison. Lists and dictionaries compare structurally. Type mismatch = compile error when both types are statically known, else runtime error. Lower precedence than arithmetic, higher than logical. (`==` and `!=` are **not** tokens; they cause a tokenisation error.)
 - Comparison (numbers only, same precedence as `is`/`is not`):
   - `a is less than b` → `<`
   - `a is at most b` → `<=` (also spelled `a is less than or equal to b`)
@@ -293,10 +293,10 @@ Errors: `end` outside an index slot → parse error (reserved keyword, unchanged
   - Element type mismatches: compile error when statically known; else runtime error. None update `it`.
 - **Iteration**: `repeat with x in L ... end [repeat]` — block-scoped, read-only per iteration; `change x to ...` → compile error; empty list → zero iterations. Implemented as an index-based desugared loop (LENGTH + LIST_GET) using `_rep_list_*`, `_rep_idx_*`, `_rep_len_*` temps.
 - **Reference semantics**: lists are references. `constant b is a` aliases. Passing to a function aliases. Mutating through any alias is visible through all.
-- **Internal type representation**: `ChatterType = {kind:'scalar', name} | {kind:'list', element} | {kind:'uniqueList', element}`. Used uniformly in bindings, signatures, param/return annotations, staticType. AST types: `TypeAnnotation` (same shape minus `kind`) for `FunctionParam.paramType` and `FunctionDeclaration.returnType`.
+- **Internal type representation**: `ChatterType` (`src/types.ts`) is recursive: `{kind:'scalar', name}`, `{kind:'list', element}`, `{kind:'uniqueList', element}`, `{kind:'dict', keyType, valueType}`, plus struct, mutableStruct, typeVar, and optional kinds. Used uniformly in bindings, signatures, param/return annotations, staticType. AST types: `TypeAnnotation` (same shape minus `kind`) for `FunctionParam.paramType` and `FunctionDeclaration.returnType`.
 
 ### Unique lists (v1)
-A **unique list** is a "set" data structure (no duplicate values) spelled `unique list of T` to avoid the keyword clash with the `constant` binding form. Like lists, unique lists are mutable references; like sets, they enforce uniqueness via value equality and offer no random access. Element type `T` ∈ {`number`, `string`, `boolean`}. Insertion order is always preserved (iteration yields elements in the order they were first added).
+A **unique list** is a "set" data structure (no duplicate values) spelled `unique list of T` to avoid the keyword clash with the `constant` binding form. Like lists, unique lists are mutable references; like sets, they enforce uniqueness via value equality and offer no random access. Element type `T` may be any type. Insertion order is always preserved (iteration yields elements in the order they were first added).
 
 - **Literals**:
   - `unique list of EXPR (, EXPR)*` — nonempty literal. Duplicate values in the literal are **silently dropped at creation time**, preserving the position of the first occurrence (so `unique list of 1, 2, 1, 3, 2` becomes `[1, 2, 3]`).
@@ -317,7 +317,7 @@ A **unique list** is a "set" data structure (no duplicate values) spelled `uniqu
 - **Equality** (`is` / `is not`) — extends to unique lists:
   - **unique list ↔ unique list**: equal iff same element type, same size, every element of one is contained in the other (order-independent set equality).
   - **unique list ↔ list** (either direction): equal iff same element type, same size, same elements **in same insertion / index order** (intersection of list and unique-list semantics).
-  - **list ↔ list**: unchanged (reference equality).
+  - **list ↔ list**: structural: equal iff same element type, same length, and equal elements in the same order (recursively).
   - Mismatched element types between aggregates → static compile error.
 - **Type compatibility**: `unique list of T` and `list of T` are **distinct kinds**. A `list of T` arg cannot be passed to a `unique list of T` param (compile error), and vice versa. Returning the wrong kind from a typed function → compile error.
 - **Reference semantics & aliasing**: identical to `list` — `constant b is a`, function-arg passing, and storing in another binding all alias the same underlying `items` array. Mutations through any alias are visible everywhere.
@@ -368,7 +368,7 @@ end struct
 
 **Modules**: `export struct` makes a struct available to importers. Importing an unexported struct → `module "PATH" does not export 'X'`. Imports use the same `use Name from "..."` form for both functions and structs (resolved by what the dep exports).
 
-**Internal representation**: structs carry a mangled type name `<moduleId>::<Name>`. The compiler emits the mangled form in `MAKE_STRUCT { typeName, fieldNames }`; the VM stores fields as an insertion-ordered list of `[name, value]` pairs (`ChatterStruct`). List/uniqueList element types of struct kind are encoded as the string `"struct:<moduleId>::<Name>"` in bytecode metadata. The `formatValue` printer un-mangles for display.
+**Internal representation**: structs carry a mangled type name `<moduleId>::<Name>`. The compiler emits the mangled form in `MAKE_STRUCT { typeName, fieldNames }`; the VM stores fields as an insertion-ordered list of `[name, value]` pairs (`ChatterStruct`). Bytecode metadata carries element types as `ChatterType` objects. The `formatValue` printer un-mangles for display.
 
 **Bytecode ops** (already documented in "Bytecode instructions" below): `MAKE_STRUCT`, `STRUCT_GET`, `STRUCT_WITH`. Equality is handled by the existing polymorphic `EQ`/`NEQ` ops via `aggregateEquals`.
 
@@ -446,7 +446,7 @@ An **optional** wraps any type T as `optional T` — a value that is either pres
 
 **Struct cycle relaxation**: optional field edges are skipped in the DFS struct cycle check. `struct Node { optional Node next }` is legal; `struct Bad { Bad next }` is still rejected.
 
-**Collections**: `list of optional T`, `unique list of optional T`, and `dictionary from K to optional V` are all legal. `optional` wrapping a collection type (`optional list of T`) is also legal. The `elementCode` encoding is `opt:<inner>`.
+**Collections**: `list of optional T`, `unique list of optional T`, and `dictionary from K to optional V` are all legal. `optional` wrapping a collection type (`optional list of T`) is also legal.
 
 **Formatting**: present optional formats as the inner value (using the standard formatter); absent formats as the literal string `none`. Both `say` and `&` concat use this.
 
@@ -481,7 +481,7 @@ A **dictionary** is a hash-backed key→value map spelled `dictionary from K to 
   - `value of EXPR1 in EXPR2` → dict lookup (the trailing `in` is the unique signal).
   - `value of EXPR` (no `in`) → ordinary field access on a struct field named `value`.
   - `keys of EXPR` / `values of EXPR` → parse as field access; the compiler lowers to `DICT_KEYS` / `DICT_VALUES` when `EXPR`'s static type is a dictionary, or to struct-field access when it's a struct with that field. Mismatch → compile error.
-- **Equality** (`is` / `is not`): **reference equality** in v1 (same instance only). Matches the existing list reference-equality wart; structural equality for dicts is future work.
+- **Equality** (`is` / `is not`): structural: equal iff same key and value types, same keys, and equal values per key (recursively). Entry order doesn't matter.
 - **Type compatibility**: dictionaries are a distinct kind. `list of T` / `unique list of T` cannot be passed where a dictionary is expected, and vice versa.
 - **Reference semantics & aliasing**: identical to lists / unique lists.
 - **Iteration during mutation**: undefined.
@@ -489,14 +489,14 @@ A **dictionary** is a hash-backed key→value map spelled `dictionary from K to 
   - Empty: `empty dictionary from string to number`.
   - Non-empty: `dictionary "alice" to 30, "bob" to 25` (string keys/values quoted; numbers/booleans bare; nested structs recursively formatted).
 - **Static type checker**: arithmetic / comparison / logical / `not` / `if` / `while` / bare-`expect` operands of known dictionary type → compile error (parallel to existing list / unique-list checks).
-- **Internal representation**: `ChatterDict = { kind:'dict'; keyType: string; valueType: string; items: Map<string, { key: ChatterValue; value: ChatterValue }> }`. Map key is `canonicalKey(userKey)`; the entry stores the original key object so `keys of D` returns the user-facing values, not canonicalized strings.
+- **Internal representation**: `ChatterDict = { kind:'dict'; keyType: ChatterType; valueType: ChatterType; items: Map<string, { key: ChatterValue; value: ChatterValue }> }`. Map key is `canonicalKey(userKey)`; the entry stores the original key object so `keys of D` returns the user-facing values, not canonicalized strings.
 
 ### Higher-order list operations (v1)
 Built-in syntax — not library functions, not first-class. Each "Big Four" form takes an inline expression body where `it` rebinds to the current element (and `accumulator` rebinds inside `reduce`). Lowered by the compiler to existing index-based loops (mirrors `repeat with x in L`); `sort` uses one new bytecode op `SORT_LIST`. Nesting of HOF forms inside one another is **forbidden** in v1 (compile error: `cannot nest higher-order list operations`).
 
 - **`sort NAME [ascending|descending]`** — statement; sorts a `list of number`, `list of string`, or `list of boolean` **in place**. Default direction is ascending. Stable. Booleans order as `false < true`. `NAME` must resolve to a list reference (compile error if it's a dictionary or non-list type). Updates `it` to the sorted list (the same list, not a copy).
 - **`sort NAME by KEY [ascending|descending] (then by KEY [ascending|descending])*`** — statement; sorts in place by one or more keys. Each key is an inline expression of `it` evaluated per element; each key carries its own optional direction (defaults to ascending). `KEY` must statically be `number`, `string`, or `boolean` (compile error otherwise; booleans order as `false < true`). Stable. Each key is evaluated **once per element per pass** (decorate-sort-undecorate via a parallel keys list); multi-key sorts lower to N stable single-key passes in reverse order of significance. The source list expression is evaluated once. The continuation `then by` may appear on the same line as the prior clause or on a following line at **same-or-greater indent than the `sort`** (a DEDENT before `then` → compile error `'then by' continuation must be at same or greater indent than 'sort'`). `the result of CALL` works in every key slot. The plain `sort NAME [direction]` form (no `by`) cannot be combined with `then by` (compile error `cannot combine plain 'sort' with 'then by'`). Updates `it` to the sorted list (the same list, not a copy).
-- **`map LIST using BODY`** — expression; returns a fresh list whose elements are `BODY` evaluated with `it` bound to each element of `LIST`. `BODY`'s static type must be known at compile time and resolve to `number`, `string`, `boolean`, or a struct (compile error otherwise — runtime element-type inference is deferred to a later iteration).
+- **`map LIST using BODY`** — expression; returns a fresh list whose elements are `BODY` evaluated with `it` bound to each element of `LIST`. `BODY`'s static type must be known at compile time, but may be any type, including collections and optionals (compile error if unknown — runtime element-type inference is deferred to a later iteration).
 - **`filter LIST where PREDICATE`** — expression; returns a fresh list of the elements for which `PREDICATE` evaluates to `true`. Result element type = source list's element type. Statically-known non-boolean predicate → compile error (`'filter' predicate requires a boolean, got X`); unknown static type → runtime check via `EXPECT_BOOL_CHECK` (`expect requires a boolean, got X`). When LIST's static type is unknown (e.g. `filter it where ...`), the result list's element type is taken from the source list at runtime via `MAKE_EMPTY_LIST_LIKE` (runtime error if the source value is not a list / unique list).
 - **`reduce LIST starting V using BODY`** — expression; folds left. `accumulator` starts as `V`; for each element `BODY` is evaluated with `it` = current element and `accumulator` = running result, then the result of `BODY` becomes the new `accumulator`. Returns the final `accumulator`. `V` must be a number, string, boolean, or struct (compile error if it's a list/dict/etc.). Type-locking: the accumulator local is stored via `STORE_VAR`, so on first store it locks to the type of `V`; subsequent stores from `BODY` re-check (runtime error on mismatch). Empty source list → returns `V` unchanged.
 
@@ -534,19 +534,19 @@ map it using it & "!"
 reduce it starting "" using accumulator & it
 say it
 ```
-Statement form goes through the same compile path as the expression form, so all static type checks (predicate must be boolean, `map` body must produce a known scalar/struct type, `reduce` start must be scalar/struct, etc.) apply identically. `sort` was already statement-only; nothing changes there.
+Statement form goes through the same compile path as the expression form, so all static type checks (predicate must be boolean, `map` body must have a known type, `reduce` start must be scalar/struct, etc.) apply identically. `sort` was already statement-only; nothing changes there.
 
 **Internals**: each HOF form maintains its own per-iteration synthesized local (`_rep_hof_it_N`, `_rep_hof_acc_N`, etc., via `freshName`); the compiler maintains `hofItStack` / `hofAccStack` so `it` and `accumulator` resolve correctly through the static-type analyzer and the codegen path. Nested-HOF detection uses an `inHofBody` flag set by `compileHofLoop`'s body callback (the `staticType` analyzer also threads `it` through `MapExpression`/`FilterExpression`/`ReduceExpression` cases without compiling). The statement form is a distinct AST node (`HofStatement`) wrapping a `MapExpression`/`FilterExpression`/`ReduceExpression`; the compiler emits the wrapped expression then a single `STORE_IT`.
 
 
 ### Compile-time vs runtime checks
-- **Compile-time**: call-site arg/param type matching (kind, list/uniqueList element, dict key/value, **and struct name**), return-type matching (scalar and list kind/element), type-locked `variable` changes, mixed-type-literal detection (when all types known), append/prepend/insert/change-item element-type static checks, nested-list rejection. Inside HOF bodies (`map`/`filter`/`reduce`/`sort by`), `it` carries the source list's element type, so wrong-struct args to functions called via `the result of CALL` are caught statically.
+- **Compile-time**: call-site arg/param type matching (kind, list/uniqueList element, dict key/value, **and struct name**), return-type matching (scalar and list kind/element), type-locked `variable` changes, mixed-type-literal detection (when all types known), append/prepend/insert/change-item element-type static checks. Inside HOF bodies (`map`/`filter`/`reduce`/`sort by`), `it` carries the source list's element type, so wrong-struct args to functions called via `the result of CALL` are caught statically.
 - **Compile-time (operator/control-flow type checks, when operand types are statically known)**:
   - Arithmetic (`+`, `-`, `*`, `/`, `**`, `mod`) — both operands must be `number`. Known non-number → `Type mismatch: arithmetic requires numbers, got X`.
   - Unary minus `-X` — `X` must be `number`.
   - Logical `not X` — `X` must be `boolean`.
   - Logical `and` / `or` — both operands must be `boolean`. Known non-boolean → `Type mismatch: 'and' requires booleans, got X` (likewise `or`).
-  - Equality `is` / `is not` — when **both** sides have known static types, they must be compatible (same scalar name, or both `list of T` with the same element type). Otherwise → `Type mismatch: cannot compare X and Y`.
+  - Equality `is` / `is not` — when **both** sides have known static types, they must be compatible (same scalar name, or collections with matching element / key / value types). Otherwise → `Type mismatch: cannot compare X and Y`.
   - Comparison `is less than` / `is at most` / `is greater than` / `is at least` — both operands must be `number`. Known non-number → `Type mismatch: comparison requires numbers, got X`.
   - `if` / `else if` condition — must be `boolean`.
   - `repeat while COND` — `COND` must be `boolean`.
@@ -599,7 +599,7 @@ The compiler emits non-fatal warnings to stderr. Warnings do not prevent executi
 `STORE_VAR` — type-locked store for mutable `variable` bindings. On first store in a frame it records the value's type (number/string/boolean/`list:<element>`); on subsequent stores (from `change` or the arithmetic sugar) it checks the value's type matches the locked type and throws a RuntimeError if not. Each call frame has its own varTypes map, so recursive calls re-lock per invocation.
 
 ### List / string bytecode ops
-- `MAKE_LIST { count, elementType: 'number'|'string'|'boolean'|null }` — pops `count` values (order-preserving), pushes a new `ChatterList`. `elementType=null` means infer from the first element; all others must match. Used for nonempty list literals.
+- `MAKE_LIST { count, elementType: ChatterType|null }` — pops `count` values (order-preserving), pushes a new `ChatterList`. `elementType=null` means infer from the first element; all others must match. Used for nonempty list literals.
 - `MAKE_EMPTY_LIST { elementType }` — push a fresh empty list with explicit element type.
 - `MAKE_EMPTY_LIST_LIKE` — pop a list or unique list, push a fresh empty plain list with the same element type. Runtime error on non-list operand (`'filter' requires a list, got X`). Used by `filter` when the source list's static element type is unknown.
 - `MAKE_UNIQUE_LIST { count, elementType }` — pops `count` values, dedupes preserving insertion order (silent), pushes a new `ChatterUniqueList`. Used for nonempty unique-list literals.
@@ -682,13 +682,13 @@ Existing golden cases:
 - `list_wrong_element_type_static`, `list_nested_rejected`, `list_item_oob`, `list_first_last_empty`, `list_insert_oob`, `list_remove_oob`, `list_change_item_wrong_type`, `list_iteration_change_x` — list error cases
 
 ## Design decisions made
-- **Path A** for equality type-checking: runtime error on type mismatch. Plan **Path C** (full static type checker) later.
+- Equality type-checking: compile error on mismatch when both static types are known ("Path C"); otherwise runtime error ("Path A").
 - **Hybrid paren rule** for `and`/`or` mixing (not standard precedence).
 - `print` does NOT update `it` — user wants this for debugging. (`print` was renamed to `say`.)
 - `it` is function-scoped (separate per frame).
 - `constant` is strictly immutable (constants really).
 - No shadowing of bindings visible from an enclosing scope; sibling scopes may reuse names.
-- Booleans strict: `if 5` is runtime error, not truthiness.
+- Booleans strict: `if 5` is an error (compile time when the type is known, else runtime), not truthiness.
 - `and`/`or` are **short-circuit**: `a and b` skips `b` when `a` is `false`; `a or b` skips `b` when `a` is `true`. Skipping suppresses any runtime errors that `b` would have raised. Static type checks on both operands still fire (e.g., `true and "hello"` is a compile error). Runtime type checks fire on whichever operands actually run (so `true and X` errors when `X` evaluates to a non-boolean; `false and X` does not).
 
 ## User preferences
@@ -711,11 +711,11 @@ Conventions for Chatter code (stdlib, examples, tests).
 ## Open items / roadmap
 
 ### Explicitly queued
-- **Path C**: static type checker. Would catch `5 is "hello"` at compile time, validate param types, etc. Currently Path A (runtime checks). Deferred.
+- **Path C**: static type checker. Mostly delivered: `5 is "hello"`, param types, operators, and control-flow conditions are checked at compile time whenever types are statically known. Runtime checks (Path A) remain for unknown types.
 - **Fractional numbers**: planned. `number` is currently integer-only (safe range ±(2^53 − 1)).
 - **Loop extensions (deferred)**: `repeat until cond`, `by STEP` on `down to` ranges. Base `repeat` loops (times / range / while / with-in / forever), descending ranges (`down to`), the `by STEP` clause on ascending ranges, and early exit (`exit repeat` / `next repeat`) are implemented.
 - **Chatter-native test framework**: write tests in Chatter (`assert x is 10`) once assertions exist.
-- **Maps**: delivered as `dictionary from K to V` (see "Dictionaries (v1)" above). Keys can be scalar or struct; values can be scalar or struct (no nested collections in v1). Reference-equality only; structural equality is future work.
+- **Maps**: delivered as `dictionary from K to V` (see "Dictionaries (v1)" above). Values can be any type; equality is structural.
 - **Sets**: delivered as `unique list of T` (see "Unique lists (v1)" above).
 - **Writing files**: companion to `lines of file` / `read file`. Likely `write LIST to file PATH` and/or `write STRING to file PATH`. Questions for later: overwrite vs append, auto-add trailing newline on line lists, create parent dirs or error?
 - **Higher-order list ops via `it`-block sugar**: **delivered (v1)** — see "Higher-order list operations (v1)" above. `sort` / `map` / `filter` / `reduce` are built-in syntax with `it` rebound per iteration (and `accumulator` for reduce); statement form updates `it`; `[the] result of CALL` is accepted in the body slots of statement-form HOFs (and `sort by`). Open follow-ups: multi-statement transformer blocks (probably `using` + indented block + final expression), runtime element-type inference for `map` (so the body's result type doesn't need to be statically known), nested-HOF support (currently rejected at compile time), and lifting the "no expression-position function calls" restriction inside HOF bodies (so `constant x is map xs using f it` becomes natural).
@@ -733,7 +733,7 @@ Conventions for Chatter code (stdlib, examples, tests).
 - **String operations (tier 3/4 deferred)**: case transforms (`uppercase/lowercase of`), trim, split/join, replace, index-of, starts-with/ends-with. Tiers 1+2 (concat `&`, `length of`, `contains`, `character N of`, `characters A to B of`, `last character of`) are **implemented**.
 - **More HyperTalk naturalizations** (if desired): `put X into Y`, word-form arithmetic (`plus`, `times`), `to the power of`. (Function-decl `takes` form and `mod` are implemented; negative literals / unary `-` are implemented.)
 - **String escape sequences**: `\"`, `\n` etc.
-- **Nested aggregates (`list of list of T`, `list of dictionary …`, `dictionary … to list of T`, etc.) — LOW PRIORITY.** Currently rejected at parse time; the workaround is a wrapper struct (`struct Row / list of number values / end struct` then `list of Row`). Enabling nesting requires (1) making `ChatterType`'s element representation recursive everywhere it's currently a flat string (`elementCode`/`elementHuman`, `MAKE_LIST` metadata, dict key/value types, append/prepend/insert/change-item element checks); (2) deciding nested-list equality semantics — current top-level list equality is reference-only, so we'd either keep reference-everywhere (counterintuitive), structural-only-when-nested (asymmetric), or move to structural-everywhere (breaking change but cleanest); (3) lifting the HOF "body must be scalar/struct" restriction once recursive types land. Bytecode metadata is mechanical (string scheme like `"list:number"` / `"list:list:number"` / `"list:struct:m0::Foo"` slots in alongside the existing `"struct:..."` form). Worth pairing with a `type NAME is TYPEEXPR` alias feature for ergonomics, though aliases alone don't avoid the cost — the underlying type still nests.
+- **Nested aggregates (`list of list of T`, `list of dictionary …`, `dictionary … to list of T`, etc.)**: **delivered**, with structural equality for lists and dictionaries.
 
 ### Quality of life
 - Better error messages (line/col + source snippet).
