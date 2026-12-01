@@ -1,0 +1,16 @@
+function five returns number is
+  return 5
+end function
+constant xs is list of 3, 1, 2
+five
+sort xs
+map it using it * 2
+say it
+five
+sort xs by 0 - it
+map it using it * 2
+say it
+five
+sort xs by it mod 2 then by it
+map it using it * 2
+say it

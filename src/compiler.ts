@@ -1425,9 +1425,14 @@ export class Compiler {
         frame.continueJumps.push(idx);
         break;
       }
-      case 'SortStatement':
+      case 'SortStatement': {
+        // Every sort form ends by storing the sorted list into `it`. Compute
+        // its type first, since the list expression may itself mention `it`.
+        const listType = this.staticType(stmt.list, bindings);
         this.compileSort(stmt, out, bindings);
+        this.currentItType = listType;
         break;
+      }
       case 'HofStatement': {
         // Compute static result type before compiling so we can update
         // `currentItType` precisely without re-walking.

@@ -10,7 +10,7 @@
 #   wrap -3 in 5 -> 2
 #
 # Typical use: step an index by a signed delta with wrap-around:
-#   change idx to wrap idx + delta in length of items
+#   change idx to the result of wrap idx + delta in length of xs
 #
 # Runtime error if size is less than 1.
 export function wrap takes number n in number size returns number is

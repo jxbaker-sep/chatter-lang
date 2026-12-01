@@ -1,0 +1,7 @@
+function five returns number is
+  return 5
+end function
+constant xs is list of 3, 1, 2
+five
+sort xs
+say it + 1
