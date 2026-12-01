@@ -1,7 +1,7 @@
-use integers from "std:parser"
-integers "x=-7, y=42"
+use extract_integers_from from "std:parser"
+extract_integers_from "x=-7, y=42"
 say it
-integers "-3 -4 -5"
+extract_integers_from "-3 -4 -5"
 say it
-integers "temperature: -40 degrees"
+extract_integers_from "temperature: -40 degrees"
 say it

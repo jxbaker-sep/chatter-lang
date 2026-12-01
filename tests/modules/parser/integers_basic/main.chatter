@@ -1,9 +1,9 @@
-use integers from "std:parser"
-integers "3 14 159"
+use extract_integers_from from "std:parser"
+extract_integers_from "3 14 159"
 say it
-integers "1,2,3,4,5"
+extract_integers_from "1,2,3,4,5"
 say it
-integers "    42    "
+extract_integers_from "    42    "
 say it
-integers "abc 100 def 200 ghi"
+extract_integers_from "abc 100 def 200 ghi"
 say it

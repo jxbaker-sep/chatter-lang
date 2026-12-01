@@ -1,5 +1,5 @@
-use integers from "std:parser"
-integers "-0"
+use extract_integers_from from "std:parser"
+extract_integers_from "-0"
 say it
-integers "0"
+extract_integers_from "0"
 say it

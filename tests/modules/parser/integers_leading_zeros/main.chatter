@@ -1,5 +1,5 @@
-use integers from "std:parser"
-integers "007"
+use extract_integers_from from "std:parser"
+extract_integers_from "007"
 say it
-integers "0 00 007 0123"
+extract_integers_from "0 00 007 0123"
 say it

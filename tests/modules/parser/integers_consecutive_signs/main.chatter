@@ -1,7 +1,7 @@
-use integers from "std:parser"
-integers "--5"
+use extract_integers_from from "std:parser"
+extract_integers_from "--5"
 say it
-integers "---10---"
+extract_integers_from "---10---"
 say it
-integers "+5"
+extract_integers_from "+5"
 say it

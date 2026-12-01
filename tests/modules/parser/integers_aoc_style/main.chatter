@@ -1,7 +1,7 @@
-use integers from "std:parser"
-integers "Game 1: 3 red, 4 blue, 2 green"
+use extract_integers_from from "std:parser"
+extract_integers_from "Game 1: 3 red, 4 blue, 2 green"
 say it
-integers "1-3 a: abcde"
+extract_integers_from "1-3 a: abcde"
 say it
-integers "Card 12: 41 48 83 86 17 | 83 86  6 31 17  9 48 53"
+extract_integers_from "Card 12: 41 48 83 86 17 | 83 86  6 31 17  9 48 53"
 say it
