@@ -9,15 +9,16 @@ Syntax highlighting for the [Chatter](../README.md) programming language.
 - Special highlighting for the meta-variable `it`
 - Function names at declaration and call sites
 - `#` line comments
-- String literals with escape-sequence hints
+- String literals
 - Auto-indentation for `function`/`if`/`repeat` blocks
 - Auto-closing of `"` and `(`
 
 ## Install locally (development)
 
 ```bash
-cp -r vscode-chatter ~/.vscode/extensions/chatter-0.1.0
-# then reload VS Code
+mkdir -p ~/.vscode/extensions/chatter-0.1.0
+cp -R vscode-chatter/. ~/.vscode/extensions/chatter-0.1.0/
+# then reload VS Code (rerun after pulling changes)
 ```
 
 Or, from inside the `vscode-chatter/` directory:

@@ -2,45 +2,56 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "Chatter",
   "scopeName": "source.chatter",
-  "fileTypes": ["chatter"],
+  "fileTypes": [
+    "chatter"
+  ],
   "patterns": [
-    { "include": "#comments" },
-    { "include": "#strings" },
-    { "include": "#numbers" },
-    { "include": "#operators-word" },
-    { "include": "#keywords" },
-    { "include": "#types" },
-    { "include": "#constants" },
-    { "include": "#builtins" },
-    { "include": "#operators-symbol" },
-    { "include": "#function-def" },
-    { "include": "#struct-def" },
-    { "include": "#function-call" },
-    { "include": "#identifiers" }
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#function-def"
+    },
+    {
+      "include": "#struct-def"
+    },
+    {
+      "include": "#type-def"
+    },
+    {
+      "include": "#function-call"
+    },
+    {
+      "include": "#expression"
+    }
   ],
   "repository": {
     "comments": {
-      "patterns": [{
-        "name": "comment.line.number-sign.chatter",
-        "match": "#.*$"
-      }]
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.chatter",
+          "match": "#.*$"
+        }
+      ]
     },
     "strings": {
-      "patterns": [{
-        "name": "string.quoted.double.chatter",
-        "begin": "\"",
-        "end": "\"",
-        "patterns": [{
-          "name": "constant.character.escape.chatter",
-          "match": "\\\\."
-        }]
-      }]
+      "patterns": [
+        {
+          "name": "string.quoted.double.chatter",
+          "match": "\"[^\"]*\"?"
+        }
+      ]
     },
     "numbers": {
-      "patterns": [{
-        "name": "constant.numeric.chatter",
-        "match": "\\b[0-9][0-9_]*\\b"
-      }]
+      "patterns": [
+        {
+          "name": "constant.numeric.chatter",
+          "match": "\\b[0-9]+(?:_[0-9]+)*\\b"
+        }
+      ]
     },
     "constants": {
       "patterns": [
@@ -49,34 +60,48 @@
           "match": "\\b(true|false)\\b"
         },
         {
+          "name": "constant.language.none.chatter",
+          "match": "\\bnone\\b"
+        },
+        {
           "name": "variable.language.it.chatter",
           "match": "\\bit\\b"
         }
       ]
     },
     "types": {
-      "patterns": [{
-        "name": "storage.type.chatter",
-        "match": "\\b(number|string|boolean|list|unique|readonly|struct|dictionary)\\b"
-      }]
+      "patterns": [
+        {
+          "name": "storage.type.chatter",
+          "match": "\\b(number|string|boolean|list|unique|struct|dictionary|optional)\\b"
+        },
+        {
+          "name": "storage.modifier.chatter",
+          "match": "\\bmutable\\b"
+        }
+      ]
     },
     "keywords": {
       "patterns": [
         {
           "name": "keyword.control.chatter",
-          "match": "\\b(if|else|repeat|times|while|forever|end|return|expect|fail|exit\\s+repeat|next\\s+repeat)\\b"
+          "match": "\\b(if|else|repeat|times|while|forever|end|return|expect|fail|exit\\s+repeat|next\\s+repeat|exit)\\b"
         },
         {
           "name": "keyword.control.loop.chatter",
-          "match": "\\b(with|from|down|to|in|by|of)\\b"
+          "match": "\\b(with|from|down|to|in|by|of|at)\\b"
         },
         {
           "name": "keyword.control.hof.chatter",
-          "match": "\\b(sort|map|filter|reduce|using|where|starting|ascending|descending|accumulator)\\b"
+          "match": "\\b(then\\s+by|sort|map|filter|reduce|using|where|starting|ascending|descending|accumulator)\\b"
         },
         {
           "name": "storage.type.declaration.chatter",
-          "match": "\\b(function|takes|returns|variable|constant|change|make|export|use)\\b"
+          "match": "\\b(function|over|takes|returns|variable|constant|change|make|export|use|type)\\b"
+        },
+        {
+          "name": "keyword.other.the.chatter",
+          "match": "\\bthe\\b(?=\\s+(?:(?:item|items|last|character|characters)\\b|[A-Za-z_][A-Za-z0-9_]*\\s+of\\b))"
         }
       ]
     },
@@ -88,11 +113,19 @@
         },
         {
           "name": "keyword.operator.comparison.chatter",
-          "match": "\\b(is\\s+less\\s+than\\s+or\\s+equal\\s+to|is\\s+greater\\s+than\\s+or\\s+equal\\s+to|is\\s+less\\s+than|is\\s+greater\\s+than|is\\s+at\\s+least|is\\s+at\\s+most|is\\s+not\\s+empty|is\\s+empty|is\\s+a\\s+digit|is\\s+a\\s+letter|is\\s+whitespace|is\\s+not|is|contains)\\b"
+          "match": "\\bto\\s+(?:not\\s+be|be)(?:\\s+(?:less\\s+than\\s+or\\s+equal\\s+to|greater\\s+than\\s+or\\s+equal\\s+to|less\\s+than|greater\\s+than|at\\s+least|at\\s+most|not\\s+empty(?!\\s+optional\\b)|empty(?!\\s+optional\\b)|a\\s+digit|a\\s+letter|whitespace))?\\b(?=\\s*\\S)"
+        },
+        {
+          "name": "keyword.operator.comparison.chatter",
+          "match": "\\b(is\\s+(?:less\\s+than\\s+or\\s+equal\\s+to|greater\\s+than\\s+or\\s+equal\\s+to|less\\s+than|greater\\s+than|at\\s+least|at\\s+most|not\\s+empty(?!\\s+optional\\b)|empty(?!\\s+optional\\b)|a\\s+digit|a\\s+letter|whitespace)|is\\s+not|is|contains)\\b"
         },
         {
           "name": "keyword.operator.word.chatter",
           "match": "\\b(mod)\\b"
+        },
+        {
+          "name": "keyword.operator.word.chatter",
+          "match": "\\b(less|greater|than|least|most|equal)\\b"
         }
       ]
     },
@@ -104,7 +137,7 @@
         },
         {
           "name": "support.function.collection.chatter",
-          "match": "\\b(length\\s+of|last\\s+item\\s+of|last\\s+character\\s+of|code\\s+of|character\\s+of|item|characters|character|code|empty|last|length|lines)\\b"
+          "match": "\\b(length\\s+of|last\\s+item\\s+of|last\\s+character\\s+of|code\\s+of|character\\s+of|keys\\s+of|values\\s+of|value(?=\\s+of\\b.*\\bin\\b)|items|item|characters|character|empty|last|length|lines)\\b"
         },
         {
           "name": "support.function.mutation.chatter",
@@ -113,42 +146,213 @@
       ]
     },
     "operators-symbol": {
-      "patterns": [{
-        "name": "keyword.operator.chatter",
-        "match": "(\\*\\*|&|\\+|\\-|\\*|/|,|\\(|\\))"
-      }]
+      "patterns": [
+        {
+          "name": "keyword.operator.chatter",
+          "match": "(\\*\\*|&|\\+|\\-|\\*|/|,|\\)|\\()"
+        }
+      ]
     },
     "function-def": {
-      "patterns": [{
-        "match": "\\b(function)\\s+([A-Za-z_][A-Za-z0-9_]*)",
-        "captures": {
-          "1": { "name": "storage.type.declaration.chatter" },
-          "2": { "name": "entity.name.function.chatter" }
+      "patterns": [
+        {
+          "begin": "\\b(function)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "end": "\\bis\\b",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.declaration.chatter"
+            },
+            "2": {
+              "name": "entity.name.function.chatter"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "keyword.operator.comparison.chatter"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
         }
-      }]
+      ]
     },
     "struct-def": {
-      "patterns": [{
-        "match": "\\b(struct)\\s+([A-Za-z_][A-Za-z0-9_]*)",
-        "captures": {
-          "1": { "name": "storage.type.chatter" },
-          "2": { "name": "entity.name.type.chatter" }
+      "patterns": [
+        {
+          "begin": "\\b(struct)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "end": "\\b(end)\\s+(struct)\\b",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.chatter"
+            },
+            "2": {
+              "name": "entity.name.type.chatter"
+            }
+          },
+          "endCaptures": {
+            "1": {
+              "name": "keyword.control.chatter"
+            },
+            "2": {
+              "name": "storage.type.chatter"
+            }
+          },
+          "patterns": [
+            {
+              "name": "storage.type.declaration.chatter",
+              "match": "\\bformat\\b(?=\\s+is\\b)"
+            },
+            {
+              "include": "#expression"
+            }
+          ]
         }
-      }]
+      ]
     },
     "function-call": {
-      "patterns": [{
-        "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s+(?!is\\b|to\\b)",
-        "captures": {
-          "1": { "name": "entity.name.function.chatter" }
+      "patterns": [
+        {
+          "match": "^\\s*(?!(?:say|constant|to|function|over|takes|returns|is|end|return|true|false|not|and|or|if|else|repeat|times|with|from|down|while|forever|exit|next|less|greater|than|at|least|most|equal|variable|change|add|subtract|multiply|divide|by|mod|list|of|empty|unique|dictionary|item|last|length|contains|append|prepend|insert|in|remove|character|characters|items|read|file|lines|expect|fail|use|export|struct|make|type|sort|map|filter|reduce|using|where|starting|ascending|descending|accumulator|optional|none|mutable|number|boolean|string|it)\\b|then\\s+by\\b)([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.chatter"
+            }
+          }
         }
-      }]
+      ]
     },
     "identifiers": {
-      "patterns": [{
-        "name": "variable.other.chatter",
-        "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
-      }]
+      "patterns": [
+        {
+          "name": "variable.other.chatter",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "expression": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#parens"
+        },
+        {
+          "include": "#make"
+        },
+        {
+          "include": "#call-result"
+        },
+        {
+          "include": "#end-sentinel"
+        },
+        {
+          "include": "#operators-word"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#builtins"
+        },
+        {
+          "include": "#operators-symbol"
+        },
+        {
+          "include": "#identifiers"
+        }
+      ]
+    },
+    "parens": {
+      "patterns": [
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "beginCaptures": {
+            "0": {
+              "name": "keyword.operator.chatter"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "keyword.operator.chatter"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        }
+      ]
+    },
+    "end-sentinel": {
+      "patterns": [
+        {
+          "name": "variable.language.end.chatter",
+          "match": "\\bend\\b(?=\\s*(?:[-+*/)]|(?:of|to|mod|from)\\b))"
+        }
+      ]
+    },
+    "make": {
+      "patterns": [
+        {
+          "match": "\\b(make)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.declaration.chatter"
+            },
+            "2": {
+              "name": "entity.name.type.chatter"
+            }
+          }
+        }
+      ]
+    },
+    "call-result": {
+      "patterns": [
+        {
+          "match": "\\b((?:the\\s+)?result\\s+of)\\s+(?!(?:say|constant|to|function|over|takes|returns|is|end|return|true|false|not|and|or|if|else|repeat|times|with|from|down|while|forever|exit|next|less|greater|than|at|least|most|equal|variable|change|add|subtract|multiply|divide|by|mod|list|of|empty|unique|dictionary|item|last|length|contains|append|prepend|insert|in|remove|character|characters|items|read|file|lines|expect|fail|use|export|struct|make|type|sort|map|filter|reduce|using|where|starting|ascending|descending|accumulator|optional|none|mutable|number|boolean|string)\\b)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.result-of.chatter"
+            },
+            "2": {
+              "name": "entity.name.function.chatter"
+            }
+          }
+        }
+      ]
+    },
+    "type-def": {
+      "patterns": [
+        {
+          "match": "\\b(type)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.declaration.chatter"
+            },
+            "2": {
+              "name": "entity.name.type.chatter"
+            }
+          }
+        }
+      ]
     }
   }
 }
