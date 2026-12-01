@@ -123,11 +123,11 @@ end function
 
 # starts_with: true iff `input` begins with `prefix`.
 # Empty prefix -> true. Prefix longer than input -> false.
-# "hello" starts with "he"    -> true
-# "hello" starts with "lo"    -> false
-# "hi"    starts with ""      -> true
-# ""      starts with ""      -> true
-# ""      starts with "x"     -> false
+# starts_with "hello" with "he"    -> true
+# starts_with "hello" with "lo"    -> false
+# starts_with "hi"    with ""      -> true
+# starts_with ""      with ""      -> true
+# starts_with ""      with "x"     -> false
 export function starts_with takes string input with string prefix returns boolean is
   if length of prefix is greater than length of input
     return false

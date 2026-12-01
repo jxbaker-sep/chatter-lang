@@ -38,7 +38,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 - `string` = double-quoted literals.
 - `boolean` = `true` / `false`. Prints as literal `true`/`false`.
 - `list of TYPE` — mutable, ordered, **reference-value** list of scalar elements (TYPE ∈ {number, string, boolean}). Assignment / argument passing / returning aliases the same underlying list (mutations visible via every reference).
-- Nested lists (`list of list of T`) are **not supported** (parse error).
+- Nested lists (`list of list of T`) are supported; parenthesize nested literals: `list of (list of 1), (list of 2)`.
 
 ### Statements
 - `say expr (, expr)*` — prints one or more expressions space-separated on one line, terminated by newline. **Does NOT update `it`** (for debugging). Empty `say` or trailing comma = compile error. Single-arg form output is byte-identical to the old single-expression `say`. List literals stay greedy in `say` arg position — use parens to mix a list alongside other items: `say (list of 1, 2), "end"`.
@@ -91,7 +91,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 - `next repeat` — skips to the next iteration of the innermost enclosing `repeat` loop. For `N times` / `with i from A to B` / `with x in LIST`: runs the loop's increment (counter / `i` by step / index) then re-checks the bound. For `while COND`: jumps straight back to re-evaluate the condition. Same scope rules as `exit repeat`. Bare `exit` / `next` without `repeat` is a parse error.
 - `expect PREDICATE (, EXPR)*` — assertion statement.
   - `PREDICATE` forms:
-    - Any boolean expression: `expect c is a digit`, `expect n > 0 and n < 10` (via existing ops), `expect list contains 5`, etc.
+    - Any boolean expression: `expect c is a digit`, `expect n is greater than 0 and n is less than 10` (via existing ops), `expect xs contains 5`, etc.
     - `to be` sugar (standalone statement only — not an expression), equivalent to the matching `is`-form:
       - `expect X to be Y` ≡ `expect X is Y`
       - `expect X to not be Y` ≡ `expect X is not Y`
@@ -407,7 +407,7 @@ Naming sugar for any type annotation. Pure compile-time — no runtime represent
 - **Aliases may reference imported names**: `use Point from "geom"` then `type P is Point` is legal. Aliases of imported structs, imported aliases, or complex types containing imported structs (e.g. `type HeightMap is dictionary from Point to unique list of Point`) all work — the compiler resolves them using the already-registered mangled names.
 - **`export type` + `use ... from`** work just like functions/structs. The exported alias is shipped as its fully-expanded `ChatterType` so importers don't need to walk the source's alias chain. Mangled per-module like structs (`<moduleId>::<Name>`).
 - **Error messages always print the expanded form.** `function f takes Counts c` where `type Counts is dictionary from string to number` and the caller passes a `list of number` → error says `expected dictionary from string to number, got list of number`, NOT `expected Counts`. Multiple aliases of the same underlying type therefore look identical in errors, which is the right call (avoids confusion).
-- **Aliases work in every type-annotation position**: function params, function returns, struct fields, list / unique-list element type, dictionary key and value types, and the bodies of other aliases. An alias whose expansion would create a nested collection (e.g. `type Inner is list of number` then using `list of Inner`) → compile error `nested collections not supported (alias 'Inner' expands to ...)`.
+- **Aliases work in every type-annotation position**: function params, function returns, struct fields, list / unique-list element type, dictionary key and value types, and the bodies of other aliases. An alias may expand to a nested collection (e.g. `type Inner is list of number` then `list of Inner`).
 - **Out of scope (v2+)**: function-local aliases, `type` as an expression-level construct, aliases that introduce nominal distinctions (newtypes).
 
 ### Optionals (v1)
@@ -461,7 +461,7 @@ A **dictionary** is a hash-backed key→value map spelled `dictionary from K to 
 
 - **Type spelling**: `dictionary from K to V`.
   - K: scalar (`number` / `string` / `boolean`) or immutable struct type — mutable structs are rejected as keys. (**Undocumented-until-now quirk:** the compiler currently also accepts `list of T` keys, and immutable structs with list fields; keys are hashed structurally by content at insertion time. Mutating such a key's list after insertion leaves a stale hash — undefined behaviour. Open question whether to reject list keys at compile time.)
-  - V: scalar, immutable struct, or mutable struct. **No nested collections** in v1 — `dictionary from string to list of T`, `dictionary from string to dictionary from …`, `list of dictionary …`, etc. all → parse error (mirrors the no-nested-lists rule).
+  - V: any type, including nested collections — `dictionary from string to list of T`, `dictionary from string to dictionary from …`, `list of dictionary …`, etc.
 - **Literals**:
   - `empty dictionary from K to V` — empty literal; both types required.
   - `dictionary K1 to V1, K2 to V2, ...` — nonempty literal. All keys share one type, all values share one type. Duplicate keys at literal-creation time **silently keep the last** (not the first — matches the natural left-to-right `change value of … to …` semantics).
