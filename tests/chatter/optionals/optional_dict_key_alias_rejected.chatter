@@ -1,0 +1,2 @@
+type D is dictionary from optional number to number
+constant d is empty D

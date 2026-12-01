@@ -568,12 +568,7 @@ export class Compiler {
     }
     if (a.kind === 'dict') {
       const keyType = this.fromAnnotation(a.keyType, loc);
-      if (keyType.kind === 'optional') {
-        throw new CompileError('dictionary keys cannot be optional', loc ?? this.currentLoc);
-      }
-      if (keyType.kind === 'mutableStruct') {
-        throw new CompileError('dictionary keys cannot be mutable struct', loc ?? this.currentLoc);
-      }
+      this.rejectInvalidDictKey(keyType, loc);
       return {
         kind: 'dict',
         keyType,
@@ -584,6 +579,15 @@ export class Compiler {
       return { kind: 'uniqueList', element: this.fromAnnotation(a.element, loc) };
     }
     return { kind: 'list', element: this.fromAnnotation(a.element, loc) };
+  }
+
+  private rejectInvalidDictKey(keyType: ChatterType, loc?: SourceLocation): void {
+    if (keyType.kind === 'optional') {
+      throw new CompileError('dictionary keys cannot be optional', loc ?? this.currentLoc);
+    }
+    if (keyType.kind === 'mutableStruct') {
+      throw new CompileError('dictionary keys cannot be mutable struct', loc ?? this.currentLoc);
+    }
   }
 
   private elementAnnotationToCode(e: TypeAnnotation, loc?: SourceLocation): ChatterType {
@@ -758,9 +762,11 @@ export class Compiler {
       return this.genericStructType(info, typeArgs.map(arg => this.expandAliasBody(arg, chain, loc)));
     }
     if (a.kind === 'dict') {
+      const keyType = this.expandAliasBody(a.keyType, chain, loc);
+      this.rejectInvalidDictKey(keyType, loc);
       return {
         kind: 'dict',
-        keyType: this.expandAliasBody(a.keyType, chain, loc),
+        keyType,
         valueType: this.expandAliasBody(a.valueType, chain, loc),
       };
     }
@@ -4500,7 +4506,7 @@ export class Compiler {
   ): void {
     if (expr.kind === 'empty') {
       const kCode = this.elementAnnotationToCode(expr.keyType!);
-      if (kCode.kind === 'optional') throw new CompileError('dictionary keys cannot be optional', this.currentLoc);
+      this.rejectInvalidDictKey(kCode);
       const vCode = this.elementAnnotationToCode(expr.valueType!);
       this.emit(out, { op: 'MAKE_EMPTY_DICT', keyType: kCode, valueType: vCode });
       return;
@@ -4513,8 +4519,7 @@ export class Compiler {
       const kt = this.staticType(e.key, bindings);
       if (kt) {
         const c = kt;
-        if (c.kind === 'optional') throw new CompileError('dictionary keys cannot be optional', this.currentLoc);
-        if (c.kind === 'mutableStruct') throw new CompileError('dictionary keys cannot be mutable struct', this.currentLoc);
+        this.rejectInvalidDictKey(c);
         if (kInferred === null) kInferred = c;
         else if (!typesEqual(kInferred, c)) {
           throw new CompileError(

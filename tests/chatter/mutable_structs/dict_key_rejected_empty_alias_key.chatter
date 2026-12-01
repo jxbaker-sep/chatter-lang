@@ -1,0 +1,5 @@
+mutable struct M
+    number a
+end struct
+type K is M
+constant d is empty dictionary from K to number

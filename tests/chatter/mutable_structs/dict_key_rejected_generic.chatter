@@ -1,0 +1,13 @@
+mutable struct M
+    number a
+end struct
+function tally over T takes list of T xs returns number is
+  constant d is empty dictionary from T to number
+  repeat with x in xs
+    change value of x in d to 1
+  end repeat
+  return length of d
+end function
+constant ms is list of make M with a 1
+tally ms
+say it
