@@ -1,0 +1,38 @@
+function g returns optional number is
+  return 5
+end function
+function h returns string is
+  return "s"
+end function
+function shout takes number n is
+  say "n", n
+end function
+function nums returns optional list of number is
+  return list of 1, 2
+end function
+constant xs is list of 3, 1, 2
+g
+if it is not none
+  h
+  say it
+end if
+g
+if it is not none
+  sort xs
+  say it
+end if
+g
+if it is not none
+  map xs using it * 2
+  say it
+end if
+g
+if it is not none
+  constant s is the result of h
+  say s, it
+end if
+g
+if it is not none
+  g
+  say it is none
+end if

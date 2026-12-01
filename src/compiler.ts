@@ -245,16 +245,22 @@ export interface CompiledModule {
 
 /**
  * Names reassigned by `change NAME to ...` anywhere inside `stmts`, including
- * nested if/repeat bodies. Used to drop optional narrowings that a loop body
- * could invalidate on a later iteration.
+ * nested if/repeat bodies, plus `__it__` if any statement updates `it`. Used
+ * to drop optional narrowings that a loop body could invalidate on a later
+ * iteration.
  */
-function collectChangedNames(stmts: readonly unknown[]): Set<string> {
+function collectReplacedNames(
+  stmts: readonly unknown[],
+  isVoidFunction: (name: string) => boolean,
+): Set<string> {
   const names = new Set<string>();
   const visit = (node: unknown): void => {
     if (Array.isArray(node)) { for (const n of node) visit(n); return; }
     if (node === null || typeof node !== 'object') return;
     const rec = node as Record<string, unknown>;
     if (rec.type === 'ChangeStatement' && typeof rec.name === 'string') names.add(rec.name);
+    if (rec.type === 'CallStatement' && !isVoidFunction(rec.name as string)) names.add('__it__');
+    if (rec.type === 'SortStatement' || rec.type === 'HofStatement' || rec.type === 'ReadFileStatement') names.add('__it__');
     for (const v of Object.values(rec)) visit(v);
   };
   visit(stmts);
@@ -396,6 +402,38 @@ export class Compiler {
 
   private invalidateNarrowing(name: string): void {
     this.currentNarrowings().delete(name);
+  }
+
+  // Pops the stack top into `it`. Anything known about the previous value
+  // (its type, and whether it was narrowed from an optional) is replaced.
+  private storeIt(type: ChatterType | null, out: Instruction[]): void {
+    this.emit(out, { op: 'STORE_IT' });
+    this.currentItType = type;
+    this.invalidateNarrowing('__it__');
+  }
+
+  // Rebinds `it` to an element (higher-order list ops) or a struct
+  // (`format is`). A narrowing of the outer `it` says nothing about it.
+  private pushHofIt(entry: { local: string; type: ChatterType | undefined }): void {
+    this.hofItStack.push(entry);
+    this.pushNarrowingScope(new Map());
+    this.invalidateNarrowing('__it__');
+  }
+
+  private popHofIt(): void {
+    this.popNarrowingScope();
+    this.hofItStack.pop();
+  }
+
+  // Drops the narrowings of every name (and `it`) that a loop body replaces:
+  // on a later iteration, or after the loop, it may hold a different value.
+  private invalidateReplacedInLoop(stmt: RepeatStatement): void {
+    const isVoid = (name: string): boolean => {
+      const generic = this.genericFunctions.get(name);
+      if (generic !== undefined) return !generic.returnType;
+      return this.functionReturnTypes.get(name) === null;
+    };
+    for (const name of collectReplacedNames(stmt.body, isVoid)) this.invalidateNarrowing(name);
   }
 
   private mergeItTypes(types: (ChatterType | null)[]): ChatterType | null {
@@ -1241,7 +1279,7 @@ export class Compiler {
 
     // Push `it` onto hofItStack so ItExpression compiles to LOAD `it`
     // (the param local) and staticType resolves `it` to the struct type.
-    this.hofItStack.push({ local: 'it', type: structType });
+    this.pushHofIt({ local: 'it', type: structType });
     this.locStack.push(declLoc);
     try {
       // Static type check on the body. Must be `string` if knowable.
@@ -1265,7 +1303,7 @@ export class Compiler {
       }
       this.emit(instructions, { op: 'RETURN' });
     } finally {
-      this.hofItStack.pop();
+      this.popHofIt();
       this.locStack.pop();
       this.currentFuncReturnType = prevReturnType;
       this.currentFuncName = prevFuncName;
@@ -1329,8 +1367,7 @@ export class Compiler {
           if (rt === null) {
             this.emit(out, { op: 'DROP' });
           } else {
-            this.emit(out, { op: 'STORE_IT' });
-            this.currentItType = rt;
+            this.storeIt(rt, out);
           }
         } else {
           this.compileCallStmt(stmt, out, bindings);
@@ -1339,8 +1376,7 @@ export class Compiler {
             // Void call: discard the implicit 0 returned by the callee. Does NOT update `it`.
             this.emit(out, { op: 'DROP' });
           } else {
-            this.emit(out, { op: 'STORE_IT' });
-            this.currentItType = rt ?? null;
+            this.storeIt(rt ?? null, out);
           }
         }
         break;
@@ -1358,9 +1394,9 @@ export class Compiler {
         // A variable reassigned anywhere in the loop body may hold a
         // different value on the next iteration or after the loop, so a
         // narrowing proven before the loop can't be trusted in the condition,
-        // the body, or after it. Invalidate in the *enclosing* map, before
-        // pushing the loop's own scope, so the effect survives the loop.
-        for (const name of collectChangedNames(stmt.body)) this.invalidateNarrowing(name);
+        // the body, or after it. compileRepeat drops it once the header
+        // expressions that run only once (count, bounds, list) are compiled;
+        // it is dropped again here, in the enclosing map, after the loop.
         // The loop body may run zero times, so narrowings it establishes
         // must not outlive it.
         this.pushNarrowingScope(new Map());
@@ -1369,6 +1405,7 @@ export class Compiler {
         } finally {
           this.popNarrowingScope();
         }
+        this.invalidateReplacedInLoop(stmt);
         this.currentItType = this.mergeItTypes([itTypeBefore, this.currentItType]);
         break;
       }
@@ -1425,21 +1462,15 @@ export class Compiler {
         frame.continueJumps.push(idx);
         break;
       }
-      case 'SortStatement': {
-        // Every sort form ends by storing the sorted list into `it`. Compute
-        // its type first, since the list expression may itself mention `it`.
-        const listType = this.staticType(stmt.list, bindings);
+      case 'SortStatement':
         this.compileSort(stmt, out, bindings);
-        this.currentItType = listType;
         break;
-      }
       case 'HofStatement': {
         // Compute static result type before compiling so we can update
         // `currentItType` precisely without re-walking.
         const resultType = this.staticType(stmt.expr, bindings);
         this.compileExpr(stmt.expr, out, bindings);
-        this.emit(out, { op: 'STORE_IT' });
-        this.currentItType = resultType;
+        this.storeIt(resultType, out);
         break;
       }
     }
@@ -1518,8 +1549,7 @@ export class Compiler {
     }
     this.compileExpr(stmt.path, out, bindings);
     this.emit(out, { op: 'READ_FILE_LINES' });
-    this.emit(out, { op: 'STORE_IT' });
-    this.currentItType = { kind: 'list', element: { kind: 'scalar', name: 'string' } };
+    this.storeIt({ kind: 'list', element: { kind: 'scalar', name: 'string' } }, out);
   }
 
   private compileSay(
@@ -1558,8 +1588,7 @@ export class Compiler {
           this.currentLoc,
         );
       }
-      this.emit(out, { op: 'STORE_IT' });
-      this.currentItType = rt;
+      this.storeIt(rt, out);
       return rt;
     }
     if (!this.functionReturnTypes.has(precall.name)) {
@@ -1576,8 +1605,7 @@ export class Compiler {
       );
     }
     this.compileCallStmt(precall, out, bindings);
-    this.emit(out, { op: 'STORE_IT' });
-    this.currentItType = rt;
+    this.storeIt(rt, out);
     return rt;
   }
 
@@ -3039,6 +3067,7 @@ export class Compiler {
       const jifEndIdx = out.length;
       this.emit(out, { op: 'JUMP_IF_FALSE', target: -1 });
 
+      this.invalidateReplacedInLoop(stmt);
       const frame = { continueJumps: [] as number[], exitJumps: [] as number[] };
       this.loopStack.push(frame);
       const bodyScope = new Scope(bindings);
@@ -3158,6 +3187,7 @@ export class Compiler {
       const jifEndIdx = out.length;
       this.emit(out, { op: 'JUMP_IF_FALSE', target: -1 });
 
+      this.invalidateReplacedInLoop(stmt);
       const frame = { continueJumps: [] as number[], exitJumps: [] as number[] };
       this.loopStack.push(frame);
       for (const s of stmt.body) {
@@ -3197,6 +3227,7 @@ export class Compiler {
 
     if (stmt.kind === 'forever') {
       const topIdx = out.length;
+      this.invalidateReplacedInLoop(stmt);
       const frame = { continueJumps: [] as number[], exitJumps: [] as number[] };
       this.loopStack.push(frame);
       const bodyScope = new Scope(bindings);
@@ -3271,6 +3302,7 @@ export class Compiler {
       this.emit(out, { op: 'LIST_GET' });
       this.emit(out, { op: 'STORE', name: loopVarMangled });
 
+      this.invalidateReplacedInLoop(stmt);
       const frame = { continueJumps: [] as number[], exitJumps: [] as number[] };
       this.loopStack.push(frame);
       for (const s of stmt.body) {
@@ -3299,6 +3331,8 @@ export class Compiler {
     }
 
     // while
+    // The condition runs again after each iteration.
+    this.invalidateReplacedInLoop(stmt);
     const wct = this.staticType(stmt.condition, bindings);
     if (wct && !(wct.kind === 'scalar' && wct.name === 'boolean')) {
       throw new CompileError(
@@ -4103,11 +4137,11 @@ export class Compiler {
     this.emit(out, { op: 'LIST_GET' });
     this.emit(out, { op: 'STORE', name: itTmp });
 
-    this.hofItStack.push({ local: itTmp, type: elemType });
+    this.pushHofIt({ local: itTmp, type: elemType });
     try {
       this.withHofBody(() => body(itTmp));
     } finally {
-      this.hofItStack.pop();
+      this.popHofIt();
     }
 
     this.emit(out, { op: 'LOAD', name: idxTmp });
@@ -4160,18 +4194,18 @@ export class Compiler {
       this.emit(out, { op: 'LOAD', name: listTmp });
       this.emit(out, { op: 'SORT_LIST', byKey: false, descending: stmt.keys[0].descending });
       this.emit(out, { op: 'LOAD', name: listTmp });
-      this.emit(out, { op: 'STORE_IT' });
+      this.storeIt(lt, out);
       this.emit(out, { op: 'DELETE', name: listTmp });
       return;
     }
 
     // Validate each key's static type.
     const validateKey = (keyExpr: Expression): void => {
-      this.hofItStack.push({ local: '__sort_key_probe__', type: elemType });
+      this.pushHofIt({ local: '__sort_key_probe__', type: elemType });
       let keyType: ChatterType | null;
       try {
         keyType = this.withHofBody(() => this.staticType(keyExpr, bindings));
-      } finally { this.hofItStack.pop(); }
+      } finally { this.popHofIt(); }
       if (keyType === null) {
         throw new CompileError(
           `cannot determine static type of 'sort by KEY' expression; consider using a typed function call`,
@@ -4191,11 +4225,11 @@ export class Compiler {
       const onlyKey = stmt.keys[0];
       const keysTmp = this.freshName('hof_keys');
       // Determine key type for the keys list element.
-      this.hofItStack.push({ local: '__sort_key_probe__', type: elemType });
+      this.pushHofIt({ local: '__sort_key_probe__', type: elemType });
       let keyType: ChatterType;
       try {
         keyType = this.withHofBody(() => this.staticType(onlyKey.key!, bindings))!;
-      } finally { this.hofItStack.pop(); }
+      } finally { this.popHofIt(); }
       this.emit(out, { op: 'MAKE_EMPTY_LIST', elementType: keyType });
       this.emit(out, { op: 'STORE', name: keysTmp });
       const tmps = this.compileHofLoop(stmt.list, elemType, out, bindings, () => {
@@ -4207,7 +4241,7 @@ export class Compiler {
       this.emit(out, { op: 'LOAD', name: keysTmp });
       this.emit(out, { op: 'SORT_LIST', byKey: true, descending: onlyKey.descending });
       this.emit(out, { op: 'LOAD', name: tmps.listTmp });
-      this.emit(out, { op: 'STORE_IT' });
+      this.storeIt(lt, out);
       this.emit(out, { op: 'DELETE', name: tmps.listTmp });
       this.emit(out, { op: 'DELETE', name: keysTmp });
       return;
@@ -4223,11 +4257,11 @@ export class Compiler {
     for (let i = stmt.keys.length - 1; i >= 0; i--) {
       const keyEntry = stmt.keys[i];
       // Re-derive key type for the keys list element type.
-      this.hofItStack.push({ local: '__sort_key_probe__', type: elemType });
+      this.pushHofIt({ local: '__sort_key_probe__', type: elemType });
       let keyType: ChatterType;
       try {
         keyType = this.withHofBody(() => this.staticType(keyEntry.key!, bindings))!;
-      } finally { this.hofItStack.pop(); }
+      } finally { this.popHofIt(); }
 
       const keysTmp = this.freshName('hof_keys');
       this.emit(out, { op: 'MAKE_EMPTY_LIST', elementType: keyType });
@@ -4254,14 +4288,14 @@ export class Compiler {
       this.emit(out, { op: 'LOAD', name: idxTmp });
       this.emit(out, { op: 'LIST_GET' });
       this.emit(out, { op: 'STORE', name: itTmp });
-      this.hofItStack.push({ local: itTmp, type: elemType });
+      this.pushHofIt({ local: itTmp, type: elemType });
       try {
         this.withHofBody(() => {
           this.emit(out, { op: 'LOAD', name: keysTmp });
           this.compileExpr(keyEntry.key!, out, bindings);
           this.emit(out, { op: 'LIST_APPEND' });
         });
-      } finally { this.hofItStack.pop(); }
+      } finally { this.popHofIt(); }
       this.emit(out, { op: 'LOAD', name: idxTmp });
       this.emit(out, { op: 'PUSH_INT', value: 1 });
       this.emit(out, { op: 'ADD' });
@@ -4280,7 +4314,7 @@ export class Compiler {
     }
 
     this.emit(out, { op: 'LOAD', name: sharedListTmp });
-    this.emit(out, { op: 'STORE_IT' });
+    this.storeIt(lt, out);
     this.emit(out, { op: 'DELETE', name: sharedListTmp });
   }
 
@@ -4304,11 +4338,11 @@ export class Compiler {
     const elemType = this.listElementType(lt);
 
     // Determine result element type via body's static type with `it` bound.
-    this.hofItStack.push({ local: '__map_probe__', type: elemType });
+    this.pushHofIt({ local: '__map_probe__', type: elemType });
     let resultElemType: ChatterType | null;
     try {
       resultElemType = this.withHofBody(() => this.staticType(expr.body, bindings));
-    } finally { this.hofItStack.pop(); }
+    } finally { this.popHofIt(); }
 
     if (resultElemType === null) {
       throw new CompileError(
@@ -4352,11 +4386,11 @@ export class Compiler {
     const elemType = this.listElementType(lt);
 
     // Static type check: predicate must be boolean (or unknown).
-    this.hofItStack.push({ local: '__filter_probe__', type: elemType });
+    this.pushHofIt({ local: '__filter_probe__', type: elemType });
     let predType: ChatterType | null;
     try {
       predType = this.withHofBody(() => this.staticType(expr.predicate, bindings));
-    } finally { this.hofItStack.pop(); }
+    } finally { this.popHofIt(); }
 
     if (predType !== null && !(predType.kind === 'scalar' && predType.name === 'boolean')) {
       throw new CompileError(
@@ -4425,14 +4459,14 @@ export class Compiler {
     const accTmp = this.freshName('hof_acc');
 
     // Static body type check vs start type.
-    this.hofItStack.push({ local: '__reduce_probe__', type: elemType });
+    this.pushHofIt({ local: '__reduce_probe__', type: elemType });
     this.hofAccStack.push({ local: accTmp, type: startType ?? undefined });
     let bodyType: ChatterType | null;
     try {
       bodyType = this.withHofBody(() => this.staticType(expr.body, bindings));
     } finally {
       this.hofAccStack.pop();
-      this.hofItStack.pop();
+      this.popHofIt();
     }
     if (startType !== null && bodyType !== null && !typesEqual(startType, bodyType)) {
       throw new CompileError(
@@ -5057,12 +5091,12 @@ export class Compiler {
         const lt = this.staticType(expr.list, bindings);
         if (!lt || (lt.kind !== 'list' && lt.kind !== 'uniqueList')) return null;
         const et = this.listElementType(lt);
-        this.hofItStack.push({ local: '__sttype__', type: et });
+        this.pushHofIt({ local: '__sttype__', type: et });
         try {
           const bt = this.staticType(expr.body, bindings);
           if (!bt) return null;
           return { kind: 'list', element: bt };
-        } finally { this.hofItStack.pop(); }
+        } finally { this.popHofIt(); }
       }
       case 'FilterExpression': {
         const lt = this.staticType(expr.list, bindings);

@@ -24,7 +24,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 - `examples/hello_world.chatter` — user-authored example
 
 ## Test status
-1316 tests passing.
+1320 tests passing.
 
 ## Language spec (current)
 
@@ -434,8 +434,8 @@ An **optional** wraps any type T as `optional T` — a value that is either pres
 - `x is not none` appearing **anywhere in an `and` chain** that forms an `if` / `else if` / `repeat while` condition narrows x in that body (e.g. `repeat while cur is not none and value of cur is less than n`).
 - `repeat while x is not none ... end repeat` — x narrowed to T in the loop body.
 - `expect x is not none` — x narrowed for rest of block.
-- `it` can also be narrowed via the same patterns using the `__it__` key.
-- Narrowing is invalidated by `change x to ...` on the same variable. A `change x` **anywhere inside a `repeat` body** (including nested blocks) drops x's narrowing before the loop's condition and body are compiled, and it stays dropped after the loop.
+- `it` can also be narrowed via the same patterns using the `__it__` key. Any statement that updates `it` (typed call, `the result of`, `sort`, statement-form HOFs, `read file`) drops its narrowing; void calls don't. A narrowing of the outer `it` does not apply inside HOF bodies, where `it` is the element.
+- Narrowing is invalidated by `change x to ...` on the same variable. A `change x` **anywhere inside a `repeat` body** (including nested blocks) drops x's narrowing before the loop's condition and body are compiled, and it stays dropped after the loop. The same goes for `it` when the body updates it. Header expressions evaluated once (`repeat it times`, range bounds, `in LIST`) still see the pre-loop narrowing.
 - **Soundness rules**: narrowing after an `if` is exactly what holds on *every* path that reaches the next statement (each arm that does not end in `return` / `fail` / `exit repeat` / `next repeat` / etc., plus the no-match fallthrough when there is no `else`). A `change x` inside an arm only affects that arm, so `if … / change x to y / next repeat / end if` leaves x narrowed after the `if`. Every `repeat` body has its own narrowing scope (it may run zero times), so narrowings established inside a loop body never outlive the loop. So `if x is none` + a body that falls through does NOT narrow `x` afterwards. Each function body starts with an empty narrowing stack — narrowings never leak between functions or from module top level into a function This includes generic function bodies, both at validation and at each per-instantiation compile (which happens mid-way through compiling the caller).
 
 **Equality semantics**:

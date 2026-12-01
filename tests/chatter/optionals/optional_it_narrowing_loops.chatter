@@ -1,0 +1,51 @@
+function g returns optional number is
+  return 5
+end function
+function h returns string is
+  return "s"
+end function
+function shout takes number n is
+  say "n", n
+end function
+function nums returns optional list of number is
+  return list of 1, 2
+end function
+# replaced on a later iteration
+g
+if it is not none
+  repeat 2 times
+    say it
+    h
+  end repeat
+  say it
+end if
+# void calls leave `it` alone, so it stays narrowed
+g
+if it is not none
+  repeat 2 times
+    shout it + 1
+  end repeat
+  say it + 1
+end if
+# header expressions run once, before the body replaces `it`
+g
+if it is not none
+  repeat it times
+    h
+  end repeat
+end if
+nums
+if it is not none
+  repeat with n in it
+    shout n
+    h
+  end repeat
+end if
+# condition re-narrows on every iteration
+variable count is 0
+g
+repeat while it is not none and count is less than 2
+  say it + 1
+  add 1 to count
+  g
+end repeat

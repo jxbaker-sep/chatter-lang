@@ -1,0 +1,17 @@
+function g returns optional number is
+  return 5
+end function
+function h returns string is
+  return "s"
+end function
+function shout takes number n is
+  say "n", n
+end function
+function nums returns optional list of number is
+  return list of 1, 2
+end function
+g
+if it is not none
+  g
+  say it + 1
+end if
