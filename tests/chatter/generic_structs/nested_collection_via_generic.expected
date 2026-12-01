@@ -1,0 +1,7 @@
+Rows(rows: [[1, 2]])
+Rows(rows: [[1, 2, 3]])
+[1, 2, 3]
+true
+Table(entries: dictionary "a" to [1, 2])
+Box(contents: [[1]])
+Box(contents: [[1], [2]])

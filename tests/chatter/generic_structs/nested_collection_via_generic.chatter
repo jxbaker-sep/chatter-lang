@@ -1,0 +1,27 @@
+struct Rows over T
+    list of T rows
+end struct
+struct Table over K and V
+    dictionary from K to V entries
+end struct
+mutable struct Box over T
+    unique list of T contents
+end struct
+function first_row over T takes Rows of T r returns T is
+  return item 1 of rows of r
+end function
+
+constant rows is make Rows with rows list of (list of 1, 2)
+say rows
+append 3 to item 1 of rows of rows
+say rows
+first_row rows
+say it
+say rows is make Rows with rows list of (list of 1, 2, 3)
+constant t is make Table with entries dictionary "a" to (list of 1)
+append 2 to value of "a" in entries of t
+say t
+constant b is make Box with contents unique list of (list of 1), (list of 1)
+say b
+add list of 2 to contents of b
+say b

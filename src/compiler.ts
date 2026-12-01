@@ -609,37 +609,29 @@ export class Compiler {
     }
   }
 
-  /** Return true when a type is or directly contains a collection type. */
-  private typeContainsCollection(t: ChatterType): boolean {
+  /**
+   * Re-check dictionary keys after generic substitution: a type variable used
+   * as a key may have been bound to a type that keys cannot have.
+   */
+  private rejectInvalidDictKeysIn(t: ChatterType, loc?: SourceLocation): void {
     switch (t.kind) {
+      case 'dict':
+        this.rejectInvalidDictKey(t.keyType, loc);
+        this.rejectInvalidDictKeysIn(t.keyType, loc);
+        this.rejectInvalidDictKeysIn(t.valueType, loc);
+        break;
       case 'list':
       case 'uniqueList':
-      case 'dict':
-        return true;
+      case 'optional':
+        this.rejectInvalidDictKeysIn(t.element, loc);
+        break;
       case 'struct':
       case 'mutableStruct':
-        return (t.typeArgs ?? []).some(arg => this.typeContainsCollection(arg));
-      case 'optional':
-        return false; // optional breaks collection nesting
+        for (const arg of t.typeArgs ?? []) this.rejectInvalidDictKeysIn(arg, loc);
+        break;
       case 'scalar':
       case 'typeVar':
-        return false;
-    }
-  }
-
-  /** Enforce v1's no-nested-collections rule after generic substitution. */
-  private rejectNestedCollections(t: ChatterType, loc?: SourceLocation): void {
-    if ((t.kind === 'list' || t.kind === 'uniqueList') && this.typeContainsCollection(t.element)) {
-      throw new CompileError(`nested collections not supported`, loc ?? this.currentLoc);
-    }
-    if (t.kind === 'dict' && t.keyType.kind === 'mutableStruct') {
-      throw new CompileError('dictionary keys cannot be mutable struct', loc ?? this.currentLoc);
-    }
-    if (t.kind === 'dict' && (this.typeContainsCollection(t.keyType) || this.typeContainsCollection(t.valueType))) {
-      throw new CompileError(`nested collections not supported`, loc ?? this.currentLoc);
-    }
-    if (t.kind === 'struct' || t.kind === 'mutableStruct') {
-      for (const arg of t.typeArgs ?? []) this.rejectNestedCollections(arg, loc);
+        break;
     }
   }
 
@@ -651,7 +643,7 @@ export class Compiler {
       const bindings = new Map<string, ChatterType>();
       (info.typeVars ?? []).forEach((tv, i) => bindings.set(tv, typeArgs[i]));
       const fields = info.fields.map(f => ({ name: f.name, type: substituteTypeVars(f.type, bindings) }));
-      for (const f of fields) this.rejectNestedCollections(f.type);
+      for (const f of fields) this.rejectInvalidDictKeysIn(f.type);
       this.structInstances.set(mangled, {
         ...info,
         mangled,

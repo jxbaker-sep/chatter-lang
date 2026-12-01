@@ -1,0 +1,9 @@
+mutable struct M
+    number a
+end struct
+struct Table over K
+    list of dictionary from K to number tables
+end struct
+function f takes Table of M t is
+  say t
+end function

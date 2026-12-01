@@ -1,0 +1,6 @@
+struct Table over K
+    dictionary from K to number entries
+end struct
+function f takes Table of optional number t is
+  say t
+end function
