@@ -697,6 +697,10 @@ Existing golden cases:
 - Iterative: each feature round = spec Q&A → build via sub-agent → verify tests.
 - **Always commit after completing work.** Don't wait to be asked.
 
+## Chatter style guide
+Conventions for Chatter code (stdlib, examples, tests).
+- **Function names are imperative verb phrases**: they start with a verb that says what the function does, e.g. `extract_integers_from`, `apply_permutation`, `create_indexed_list`.
+
 ## Workflow pattern (important)
 1. User describes new feature with example `.chatter` file.
 2. I ask targeted clarifying questions (one block at a time, wait for answers).
