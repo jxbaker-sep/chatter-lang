@@ -1,4 +1,0 @@
-use create_indexed_list from "std:list"
-constant xs is empty list of string
-create_indexed_list xs
-say it

@@ -1,7 +1,0 @@
-use create_indexed_list from "std:list"
-constant xs is list of "x", "y"
-create_indexed_list xs
-repeat with e in it
-  say index of e, value of e
-end repeat
-say xs

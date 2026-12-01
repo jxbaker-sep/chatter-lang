@@ -699,7 +699,7 @@ Existing golden cases:
 
 ## Chatter style guide
 Conventions for Chatter code (stdlib, examples, tests).
-- **Function names are imperative verb phrases**: they start with a verb that says what the function does, e.g. `extract_integers_from`, `apply_permutation`, `create_indexed_list`.
+- **Function names are imperative verb phrases**: they start with a verb that says what the function does, e.g. `extract_integers_from`, `clone_unique_list`, `remove_first`.
 
 ## Workflow pattern (important)
 1. User describes new feature with example `.chatter` file.

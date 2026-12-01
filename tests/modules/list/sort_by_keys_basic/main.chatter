@@ -1,5 +1,0 @@
-use sort_by_keys from "std:list"
-constant keys is list of 3, 1, 2
-sort_by_keys keys
-say it
-say keys

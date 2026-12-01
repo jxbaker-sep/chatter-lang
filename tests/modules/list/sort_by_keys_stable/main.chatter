@@ -1,3 +1,0 @@
-use sort_by_keys from "std:list"
-sort_by_keys list of 2, 1, 2, 1
-say it

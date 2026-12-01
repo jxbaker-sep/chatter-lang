@@ -1,6 +1,0 @@
-use sort_by_keys, apply_permutation from "std:list"
-constant names is list of "c", "a", "b"
-constant order is the result of sort_by_keys list of 3, 1, 2
-apply_permutation names with order
-say it
-say names

@@ -1,4 +1,0 @@
-use sort_by_keys from "std:list"
-constant keys is empty list of number
-sort_by_keys keys
-say it
