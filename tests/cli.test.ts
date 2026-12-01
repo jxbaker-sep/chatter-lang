@@ -40,4 +40,74 @@ describe('chatter CLI', () => {
       fs.unlinkSync(tmp);
     }
   });
+
+  describe('error locations are relative to the cwd', () => {
+    let root: string;
+    let cwdSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'chatter-loc-'));
+      fs.mkdirSync(path.join(root, 'day01'));
+      fs.writeFileSync(
+        path.join(root, 'day01', 'main.chatter'),
+        'use f from "./common"\nf 1\n',
+      );
+      cwdSpy = jest.spyOn(process, 'cwd').mockReturnValue(root);
+    });
+
+    afterEach(() => {
+      cwdSpy.mockRestore();
+      fs.rmSync(root, { recursive: true });
+    });
+
+    const entry = () => path.join(root, 'day01', 'main.chatter');
+    const writeCommon = (body: string) =>
+      fs.writeFileSync(
+        path.join(root, 'day01', 'common.chatter'),
+        `export function f takes number n returns number is\n${body}\nend function\n`,
+      );
+    const common = path.join('day01', 'common.chatter');
+
+    test('compile error in an imported module', () => {
+      writeCommon('  return zz');
+      expect(run([entry()])).toBe(1);
+      expect(errSpy.mock.calls[0][0]).toBe(
+        `error: Undefined variable: 'zz'\n --> ${common}:2:10`,
+      );
+    });
+
+    test('runtime error in an imported module', () => {
+      writeCommon('  return n / 0');
+      expect(run([entry()])).toBe(1);
+      expect(errSpy.mock.calls[0][0]).toContain(` --> ${common}:2:10`);
+    });
+
+    test('warning in an imported module', () => {
+      writeCommon('  constant q is 1\n  return n');
+      const stderrSpy = jest.spyOn(process.stderr, 'write').mockReturnValue(true);
+      try {
+        expect(run([entry()])).toBe(0);
+        expect(stderrSpy.mock.calls[0][0]).toContain(` --> ${common}:2:3`);
+      } finally {
+        stderrSpy.mockRestore();
+      }
+    });
+
+    test('error in a std: module points at the real file', () => {
+      fs.writeFileSync(entry(), 'use wrap from "std:list"\nwrap 1 in 0\n');
+      expect(run([entry()])).toBe(1);
+      const m = / --> (.*):\d+:\d+$/.exec(errSpy.mock.calls[0][0]);
+      expect(path.resolve(root, m![1])).toBe(
+        path.resolve(__dirname, '..', 'stdlib', 'list.chatter'),
+      );
+    });
+
+    test('error in the entry file keeps its source caret', () => {
+      fs.writeFileSync(entry(), 'say 1 / 0\n');
+      expect(run([entry()])).toBe(1);
+      const out = errSpy.mock.calls[0][0];
+      expect(out).toContain(` --> ${path.join('day01', 'main.chatter')}:1:5`);
+      expect(out).toContain('1 | say 1 / 0');
+    });
+  });
 });

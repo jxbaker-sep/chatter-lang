@@ -195,7 +195,7 @@ export function loadProgram(entryFilePath: string, opts: LoadProgramOptions = {}
     const source = fs.readFileSync(absPath, 'utf8');
     let ast: Program;
     try {
-      const tokens = lex(source, displayPath);
+      const tokens = lex(source, absPath);
       ast = parse(tokens, source);
     } catch (e) {
       // Attach module file path to the error by re-throwing as-is; the caller

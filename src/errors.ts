@@ -1,3 +1,5 @@
+import * as path from 'path';
+
 export interface SourceLocation {
   line: number;
   col: number;
@@ -33,15 +35,21 @@ function hasLocation(e: Error): e is Error & { location?: SourceLocation } {
   return 'location' in (e as object);
 }
 
+// Paths are shown relative to the cwd so that terminals (e.g. VS Code's) can
+// resolve `file:line:col` as a clickable link.
+function displayFilename(filename: string): string {
+  return path.relative(process.cwd(), path.resolve(filename));
+}
+
 function formatDiagnostic(prefix: string, error: Error, source: string, filename: string): string {
-  const fname = filename || '<source>';
+  const fname = filename ? displayFilename(filename) : '<source>';
   const loc = hasLocation(error) ? error.location : undefined;
   const header = `${prefix}: ${error.message}`;
 
   if (!loc) return header;
 
-  if (loc.file && loc.file !== filename) {
-    return `${header}\n --> ${loc.file}:${loc.line}:${loc.col + 1}`;
+  if (loc.file && (!filename || path.resolve(loc.file) !== path.resolve(filename))) {
+    return `${header}\n --> ${displayFilename(loc.file)}:${loc.line}:${loc.col + 1}`;
   }
 
   const lines = source.split('\n');
