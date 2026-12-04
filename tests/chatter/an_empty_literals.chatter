@@ -1,0 +1,15 @@
+variable my_list is an empty list of string
+say my_list
+constant u is an empty unique list of number
+constant d is an empty dictionary from string to number
+variable o is an empty optional number
+type Names is list of string
+constant n is an empty Names
+say u, d, o, n
+say my_list is an empty list of string
+append "x" to my_list
+say my_list is not an empty list of string
+expect o to be an empty optional number
+expect n to be an empty list of string, "nope"
+constant an is 3
+say an

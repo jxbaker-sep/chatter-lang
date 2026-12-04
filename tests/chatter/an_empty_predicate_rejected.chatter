@@ -1,0 +1,4 @@
+constant xs is an empty list of number
+if xs is an empty
+    say "empty"
+end if

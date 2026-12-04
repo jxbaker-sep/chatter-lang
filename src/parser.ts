@@ -1817,6 +1817,17 @@ export function parse(tokens: Token[], source?: string): Program {
 
   function parsePrimary(): Expression {
     consumeOptionalTheBeforeNoun();
+    // Optional cosmetic `an` before an empty literal: `an empty list of T`,
+    // `an empty optional T`, etc. `an` is not reserved; it is only dropped
+    // when immediately followed by `empty`. Because the emptiness predicate
+    // (`is empty`) only matches `empty` directly after `is` / `to be`,
+    // `x is an empty` reaches here and fails for lack of a type.
+    let sawAn = false;
+    if (peek().type === 'IDENT' && peek().value === 'an'
+        && tokens[pos + 1]?.type === 'KEYWORD' && tokens[pos + 1].value === 'empty') {
+      advance();
+      sawAn = true;
+    }
     const tok = peek();
 
     // `end` as index-slot sentinel — only inside the index slot of
@@ -1929,6 +1940,13 @@ export function parse(tokens: Token[], source?: string): Program {
             name: idTok.value,
             loc: locOfToken(idTok),
           } as any;
+        }
+        if (peek().type !== 'KEYWORD' || peek().value !== 'list') {
+          const phrase = sawAn ? 'an empty' : 'empty';
+          throw new ParseError(
+            `'${phrase}' must be followed by a type, e.g. '${phrase} list of number'`,
+            peek(),
+          );
         }
         consume('KEYWORD', 'list');
         consume('KEYWORD', 'of');
