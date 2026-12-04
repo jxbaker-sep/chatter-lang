@@ -352,6 +352,13 @@ export class Compiler {
   // null while compiling module top-level code.
   private currentFuncDeclared: Map<string, { name: string; kind: BindingKind; loc?: SourceLocation }> | null = null;
   private currentFuncUsed: Set<string> | null = null;
+  // Bindings declared directly in module top-level code (including inside
+  // top-level if / repeat blocks). Checked against moduleUsedNames at the end
+  // of the module, so a use inside any function body counts. Only populated
+  // while `compilingTopLevel` is set and no function or generic body is
+  // being compiled.
+  private topLevelDeclared = new Map<string, { name: string; kind: BindingKind; loc?: SourceLocation }>();
+  private compilingTopLevel = false;
 
   // Import locations: populated during pass 1 so we can emit a source location
   // on unused-import warnings.
@@ -376,6 +383,8 @@ export class Compiler {
     if (name.startsWith('_')) return;
     if (this.currentFuncDeclared !== null) {
       this.currentFuncDeclared.set(mangled, { name, kind, loc });
+    } else if (this.compilingTopLevel && !this.isInsideGenericBody) {
+      this.topLevelDeclared.set(mangled, { name, kind, loc });
     }
   }
 
@@ -452,7 +461,10 @@ export class Compiler {
     return this.locStack[this.locStack.length - 1];
   }
 
-  private emit(out: Instruction[], instr: InstructionKind): void {
+  // `countsAsUse` is false for loads the compiler emits for its own
+  // bookkeeping (e.g. a range loop's bound check and increment), which must
+  // not make the loaded binding look used for unused-binding warnings.
+  private emit(out: Instruction[], instr: InstructionKind, countsAsUse = true): void {
     const withLoc = instr as Instruction;
     if (withLoc.loc === undefined && this.currentLoc !== undefined) {
       Object.defineProperty(withLoc, 'loc', {
@@ -463,7 +475,7 @@ export class Compiler {
       });
     }
     out.push(withLoc);
-    if (instr.op === 'LOAD') this.trackLoad(instr.name);
+    if (instr.op === 'LOAD' && countsAsUse) this.trackLoad(instr.name);
   }
 
   private freshName(tag: string): string {
@@ -785,6 +797,8 @@ export class Compiler {
     this.calledFunctions = new Set();
     this.currentFuncDeclared = null;
     this.currentFuncUsed = null;
+    this.topLevelDeclared = new Map();
+    this.compilingTopLevel = false;
     this.importLocs = new Map();
     const structImports = opts.structImports ?? new Map<string, ImportedStruct>();
     const aliasImports = opts.aliasImports ?? new Map<string, ImportedAlias>();
@@ -1071,11 +1085,16 @@ export class Compiler {
       this.compileFormatThunk(localName, info, decl.formatExpr, locOf(decl));
     }
 
-    for (const stmt of program.body) {
-      if (stmt.type === 'UseStatement') continue;
-      if (stmt.type === 'StructDeclaration') continue;  // already processed in pass 1
-      if (stmt.type === 'TypeAliasDeclaration') continue;  // pure compile-time
-      this.compileStatement(stmt, topLevel, bindings);
+    this.compilingTopLevel = true;
+    try {
+      for (const stmt of program.body) {
+        if (stmt.type === 'UseStatement') continue;
+        if (stmt.type === 'StructDeclaration') continue;  // already processed in pass 1
+        if (stmt.type === 'TypeAliasDeclaration') continue;  // pure compile-time
+        this.compileStatement(stmt, topLevel, bindings);
+      }
+    } finally {
+      this.compilingTopLevel = false;
     }
 
     // Post-process: apply mangling to binding names (outer) and function-call names
@@ -1212,6 +1231,15 @@ export class Compiler {
     for (const info of this.structs.values()) {
       if (info.formatterName) {
         structFormatters.set(info.mangled, info.formatterName);
+      }
+    }
+
+    // Module-level warnings: unused top-level bindings (exported constants
+    // are used by importers, so they are never tracked).
+    for (const [mangled, info] of this.topLevelDeclared) {
+      if (!this.moduleUsedNames.has(mangled)) {
+        const kindLabel = info.kind === 'loop' ? 'loop variable' : info.kind === 'var' ? 'variable' : info.kind;
+        this.warnings.push(new CompileWarning(`unused ${kindLabel} '${info.name}'`, info.loc));
       }
     }
 
@@ -1756,7 +1784,7 @@ export class Compiler {
       this.compileExpr(stmt.value, out, bindings);
       const mangled = bindings.declare(stmt.name, { kind: 'constant', type: rt }, this.currentLoc,
         bindings !== this.topLevelBindings && this.outerBindings.has(stmt.name));
-      this.trackDeclaration(stmt.name, mangled, 'constant', this.currentLoc);
+      if (!stmt.exported) this.trackDeclaration(stmt.name, mangled, 'constant', this.currentLoc);
       this.emit(out, { op: 'STORE', name: mangled });
       return;
     }
@@ -1764,7 +1792,7 @@ export class Compiler {
     const st = this.staticType(stmt.value, bindings);
     const mangled = bindings.declare(stmt.name, { kind: 'constant', type: st ?? undefined }, this.currentLoc,
       bindings !== this.topLevelBindings && this.outerBindings.has(stmt.name));
-    this.trackDeclaration(stmt.name, mangled, 'constant', this.currentLoc);
+    if (!stmt.exported) this.trackDeclaration(stmt.name, mangled, 'constant', this.currentLoc);
     this.emit(out, { op: 'STORE', name: mangled });
   }
 
@@ -2488,6 +2516,7 @@ export class Compiler {
       if (!this.currentFuncUsed.has(mangled)) {
         const kindLabel = info.kind === 'param' ? 'parameter'
                         : info.kind === 'loop'  ? 'loop variable'
+                        : info.kind === 'var'   ? 'variable'
                         : info.kind;
         this.warnings.push(new CompileWarning(`unused ${kindLabel} '${info.name}'`, info.loc));
       }
@@ -3179,7 +3208,7 @@ export class Compiler {
       }
 
       const topIdx = out.length;
-      this.emit(out, { op: 'LOAD', name: loopVarMangled });
+      this.emit(out, { op: 'LOAD', name: loopVarMangled }, false);
       this.emit(out, { op: 'LOAD', name: limit });
       this.emit(out, { op: isDownRange ? 'GE' : 'LE' });
       const jifEndIdx = out.length;
@@ -3194,7 +3223,7 @@ export class Compiler {
       this.loopStack.pop();
 
       const continueIdx = out.length;
-      this.emit(out, { op: 'LOAD', name: loopVarMangled });
+      this.emit(out, { op: 'LOAD', name: loopVarMangled }, false);
       if (isDownRange) {
         this.emit(out, { op: 'PUSH_INT', value: 1 });
         this.emit(out, { op: 'SUB' });

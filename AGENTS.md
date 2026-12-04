@@ -24,7 +24,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 - `examples/hello_world.chatter` — user-authored example
 
 ## Test status
-1331 tests passing.
+1333 tests passing.
 
 ## Language spec (current)
 
@@ -561,14 +561,14 @@ Statement form goes through the same compile path as the expression form, so all
 The compiler emits non-fatal warnings to stderr. Warnings do not prevent execution — the program still runs after warnings are printed.
 
 **What is warned about:**
-- `unused constant 'X'` — a `constant` declared inside a function body that is never loaded.
-- `unused variable 'X'` — a `variable` declared inside a function body that is never loaded.
+- `unused constant 'X'` — a `constant` that is never loaded. Applies inside function bodies **and at module top level** (including inside top-level `if` / `repeat` blocks). A top-level binding counts as used if it is loaded anywhere in its module, including inside a function body.
+- `unused variable 'X'` — a `variable` that is never loaded (same scope rules as constants). Assigning with `change` / arithmetic sugar does not count as a use.
 - `unused parameter 'X'` — a function parameter that is never loaded in the function body.
-- `unused loop variable 'X'` — a `repeat with X in …` or `repeat with X from … to …` loop variable that is never loaded in the loop body.
+- `unused loop variable 'X'` — a `repeat with X in …` or `repeat with X from … [down] to …` loop variable that is never loaded in the loop body (in functions or at top level). The loop's own bound check / increment don't count as uses (the compiler emits them via `emit(…, countsAsUse=false)`).
 - `unused function 'X'` — a non-exported function that is never called anywhere in the module.
 - `unused import 'X'` — a function name brought in via `use … from "…"` that is never called.
 
-**Not warned about:** exported functions, module top-level constants/variables, `it`, `accumulator`, compiler-generated temps (names starting with `_`), struct formatter functions (names starting with `__`).
+**Not warned about:** exported functions, exported constants (`export constant`), `it`, `accumulator`, compiler-generated temps (names starting with `_`), struct formatter functions (names starting with `__`).
 
 **Suppression convention:** any user-chosen name beginning with `_` is silently exempt from all unused warnings (e.g. `_unused`, `_` as a throwaway loop variable). This applies to constants, variables, parameters, loop variables, functions, and imports.
 

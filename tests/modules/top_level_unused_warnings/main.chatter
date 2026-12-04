@@ -1,0 +1,26 @@
+# Top-level bindings get the same unused warnings as function bodies.
+export constant shared is 1            # exported: used by importers, never warned
+constant used_at_top is 2
+constant used_in_function is 3
+constant unused_top is 4               # warned
+constant _ignored is 5                 # '_' prefix: exempt
+variable counter is 0
+variable unused_var is 0               # warned
+
+function show_it returns number is
+    return used_in_function
+end function
+
+repeat with i from 1 to 2
+    add i to counter
+end repeat
+repeat with unused_loop from 1 to 2    # warned
+    say "loop"
+end repeat
+if true
+    constant unused_in_if is 6         # warned
+    say used_at_top
+end if
+
+show_it
+say it, counter

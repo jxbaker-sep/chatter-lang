@@ -1,0 +1,4 @@
+unused constant 'unused_top'
+unused variable 'unused_var'
+unused loop variable 'unused_loop'
+unused constant 'unused_in_if'

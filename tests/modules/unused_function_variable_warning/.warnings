@@ -1,0 +1,4 @@
+unused variable 'unused_total'
+unused loop variable 'unused_up'
+unused loop variable 'unused_down'
+unused loop variable 'unused_step'

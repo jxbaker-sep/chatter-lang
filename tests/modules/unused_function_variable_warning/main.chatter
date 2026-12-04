@@ -1,0 +1,20 @@
+function count_up returns number is
+    variable total is 0
+    variable unused_total is 0
+    repeat with i from 1 to 3
+        add i to total
+    end repeat
+    repeat with unused_up from 1 to 2
+        add 1 to total
+    end repeat
+    repeat with unused_down from 2 down to 1
+        add 1 to total
+    end repeat
+    repeat with unused_step from 1 to 5 by 2
+        add 1 to total
+    end repeat
+    return total
+end function
+
+count_up
+say it
