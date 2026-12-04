@@ -142,3 +142,15 @@ export function starts_with takes string input with string prefix returns boolea
   end repeat
   return true
 end function
+
+# make_list_from_string: return a fresh list of the input's characters, in order.
+# make_list_from_string "abc" -> ["a", "b", "c"]
+# make_list_from_string "a b" -> ["a", " ", "b"]
+# make_list_from_string ""    -> []
+export function make_list_from_string takes string input returns list of string is
+  constant result is empty list of string
+  repeat with i from 1 to length of input
+    append character i of input to result
+  end repeat
+  return result
+end function
