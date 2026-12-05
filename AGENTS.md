@@ -24,7 +24,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 - `examples/hello_world.chatter` — user-authored example
 
 ## Test status
-1337 tests passing.
+1342 tests passing.
 
 ## Language spec (current)
 
@@ -248,6 +248,7 @@ One file = one module. The file path (normalized absolute) identifies the module
 - **Concat** `&` — binary OP, **lower precedence than `+`/`-`** (own level between equality and additive), left-assoc. Both sides coerced to string (`String(n)` for numbers, `"true"`/`"false"` for booleans, `say`-style `[...]` formatter for lists). Always returns string. Never a type error. Example: `"x=" & 1 + 2` → `"x=3"` because `+` binds tighter than `&`.
 - **`length of S`** — polymorphic with list; returns character count.
 - **`S is empty`** / **`S is not empty`** — polymorphic with list; true iff `length of S` equals 0 (respectively > 0). Compile error when `S` is statically known to be non-string and non-list; runtime error ("'is empty' requires a string or list, got X") when the static type is unknown and the value is neither. Does NOT update `it`.
+- **`length of X` / `X is empty` on structs with a `length` field.** `length` is a reserved keyword, so `length of X` always parses as the length expression; when `X`'s static type is a struct or mutable struct (including generic instantiations) with a field named `length`, the compiler lowers it to a read of that field (`STRUCT_GET` / `MUTABLE_STRUCT_GET`). Likewise `X is empty` / `X is not empty` / `expect X to be empty` / `to not be empty` lower to `length of X is 0` when the field is a `number`. A struct without a `length` field → compile error (`… a struct needs a 'length' field to be tested with 'is empty'`); a non-number `length` field → compile error. Decided **statically only**: when `X`'s type is unknown at compile time, the ordinary `LENGTH` / `IS_EMPTY` ops run and reject structs at runtime. `std:queue`'s `Queue` and `std:linked_list`'s `LinkedList` both keep a cached `length` field, so `length of queue` and `queue is empty` are O(1).
 - **`S contains T`** — polymorphic with list; both sides must be strings (enforced statically when LHS type is known-string; runtime error otherwise). `""` contains `""` → true.
 - **`character N of S`** — 1-indexed char access; OOB/non-string/non-number → runtime error. `N` may use the `end` index sentinel (see below).
 - **`characters A to B of S`** — inclusive substring. `A > B` → `""`. `A < 1` or `B > length` → runtime error. Both `A` and `B` may use the `end` index sentinel (see below).

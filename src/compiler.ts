@@ -3990,6 +3990,29 @@ export class Compiler {
       }
       case 'IsEmptyExpression': {
         const tt = this.staticType(expr.target, bindings);
+        // A struct with a number `length` field is empty when that field is 0
+        // (parallel to `length of` reading the field). Decided statically,
+        // like `length of`: an unknown-typed struct falls through to IS_EMPTY.
+        if (tt && (tt.kind === 'struct' || tt.kind === 'mutableStruct')) {
+          const info = this.structInfoForType(tt);
+          const field = info?.fields.find(d => d.name === 'length');
+          if (!field) {
+            throw new CompileError(
+              `'is empty' requires a string, list, or dictionary, got ${typeToString(tt)}`
+                + ` — a struct needs a 'length' field to be tested with 'is empty'`,
+            this.currentLoc);
+          }
+          if (!(field.type.kind === 'scalar' && field.type.name === 'number')) {
+            throw new CompileError(
+              `'is empty' on ${typeToString(tt)} requires its 'length' field to be a number, got ${typeToString(field.type)}`,
+            this.currentLoc);
+          }
+          this.compileExpr(expr.target, out, bindings);
+          this.emit(out, { op: tt.kind === 'mutableStruct' ? 'MUTABLE_STRUCT_GET' : 'STRUCT_GET', fieldName: 'length' } as InstructionKind);
+          this.emit(out, { op: 'PUSH_INT', value: 0 });
+          this.emit(out, { op: 'EQ' });
+          break;
+        }
         if (tt !== null
             && !(tt.kind === 'scalar' && tt.name === 'string')
             && tt.kind !== 'list'

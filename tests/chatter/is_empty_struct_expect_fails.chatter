@@ -1,0 +1,5 @@
+mutable struct Counter
+    number length
+end struct
+constant c is make Counter with length 2
+expect c to be empty, "counter has", length of c

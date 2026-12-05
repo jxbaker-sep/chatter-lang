@@ -1,0 +1,5 @@
+struct Rope
+    string length
+end struct
+constant r is make Rope with length "long"
+say r is empty

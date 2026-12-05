@@ -1,0 +1,1 @@
+ERROR: a struct needs a 'length' field to be tested with 'is empty'

@@ -1,0 +1,11 @@
+use make_queue_with, enqueue, dequeue from "std:queue"
+
+constant queue is the result of make_queue_with 10
+say queue is empty, length of queue
+dequeue queue
+say queue is empty, length of queue
+enqueue queue with 20
+enqueue queue with 30
+if queue is not empty
+    say "queue has", length of queue
+end if

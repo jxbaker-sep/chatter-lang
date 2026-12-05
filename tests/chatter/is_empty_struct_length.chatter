@@ -1,0 +1,29 @@
+# 'is empty' / 'is not empty' on a struct with a number 'length' field
+# compare that field with 0.
+struct Bag
+    number length
+    string label
+end struct
+
+mutable struct Counter
+    number length
+end struct
+
+struct Box over T
+    T contents
+    number length
+end struct
+
+constant empty_bag is make Bag with length 0, label "none"
+constant full_bag is make Bag with length 3, label "three"
+say empty_bag is empty, full_bag is empty
+say empty_bag is not empty, full_bag is not empty
+
+constant counter is make Counter with length 0
+say counter is empty
+add 1 to length of counter
+say counter is empty
+expect counter to not be empty
+
+constant box is make Box with contents "hat", length 1
+say box is empty
