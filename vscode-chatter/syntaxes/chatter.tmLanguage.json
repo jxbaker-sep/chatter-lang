@@ -113,7 +113,7 @@
         },
         {
           "name": "keyword.operator.comparison.chatter",
-          "match": "\\bto\\s+(?:not\\s+be|be)(?:\\s+(?:less\\s+than\\s+or\\s+equal\\s+to|greater\\s+than\\s+or\\s+equal\\s+to|less\\s+than|greater\\s+than|at\\s+least|at\\s+most|not\\s+empty(?!\\s+optional\\b)|empty(?!\\s+optional\\b)|a\\s+digit|a\\s+letter|whitespace))?\\b(?=\\s*\\S)"
+          "match": "\\bto\\s+(?:not\\s+contain\\b|contain\\b|(?:not\\s+be|be)(?:\\s+(?:less\\s+than\\s+or\\s+equal\\s+to|greater\\s+than\\s+or\\s+equal\\s+to|less\\s+than|greater\\s+than|at\\s+least|at\\s+most|not\\s+empty(?!\\s+optional\\b)|empty(?!\\s+optional\\b)|a\\s+digit|a\\s+letter|whitespace))?\\b)(?=\\s*\\S)"
         },
         {
           "name": "keyword.operator.comparison.chatter",

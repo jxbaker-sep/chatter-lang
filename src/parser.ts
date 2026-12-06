@@ -306,7 +306,22 @@ export function parse(tokens: Token[], source?: string): Program {
     if (peek().type === 'KEYWORD' && peek().value === 'to') {
       const t1 = tokens[pos + 1];
       const t2 = tokens[pos + 2];
-      if (t1?.type === 'IDENT' && t1.value === 'be') {
+      if (t1?.type === 'IDENT' && t1.value === 'contain') {
+        // `to contain Y` → `left contains Y`
+        advance(); // consume `to`
+        advance(); // consume `contain`
+        const right = parseConcat();
+        expression = { type: 'BinaryExpression', operator: 'contains', left: expression, right } as BinaryExpression;
+      } else if (t1?.type === 'KEYWORD' && t1.value === 'not'
+          && t2?.type === 'IDENT' && t2.value === 'contain') {
+        // `to not contain Y` → `not (left contains Y)`
+        advance(); // consume `to`
+        advance(); // consume `not`
+        advance(); // consume `contain`
+        const right = parseConcat();
+        const contains = { type: 'BinaryExpression', operator: 'contains', left: expression, right } as BinaryExpression;
+        expression = { type: 'UnaryExpression', operator: 'not', operand: contains } as UnaryExpression;
+      } else if (t1?.type === 'IDENT' && t1.value === 'be') {
         advance(); // consume `to`
         advance(); // consume `be`
         expression = parseToBeTail(expression, /*negated*/ false);

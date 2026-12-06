@@ -24,7 +24,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 - `examples/hello_world.chatter` — user-authored example
 
 ## Test status
-1345 tests passing.
+1348 tests passing.
 
 ## Language spec (current)
 
@@ -99,7 +99,8 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
       - `expect X to be less than Y` / `to be greater than Y` / `to be at least Y` / `to be at most Y`
       - `expect X to be a digit` / `to be a letter` / `to be whitespace`
       - `expect X to be empty` / `to not be empty` (polymorphic over strings and lists)
-      - `be` is NOT a reserved keyword; parsed contextually after `to` (or `to not`). `to` is already reserved.
+      - `expect X to contain Y` ≡ `expect X contains Y`; `expect X to not contain Y` ≡ `expect X does not contain Y` (polymorphic over strings, lists, unique lists, dictionaries)
+      - `be` and `contain` are NOT reserved keywords; parsed contextually after `to` (or `to not`). `to` is already reserved.
   - Predicate must evaluate to boolean at runtime (`expect requires a boolean, got X` otherwise).
   - On failure without a message: throws `expect failed: <source-echo>` where `<source-echo>` is the original source text of the predicate (including the `to be` wording if that form was used).
   - **Optional variadic message clause** `, EXPR (, EXPR)*` (parallel to `say`):

@@ -1,0 +1,11 @@
+# 'expect X to contain Y' / 'expect X to not contain Y' sugar.
+constant xs is list of 1, 2, 3
+expect xs to contain 2
+expect xs to not contain 7
+expect "hello" to contain "ell"
+expect "hello" to not contain "z", "found z in", "hello"
+constant seen is unique list of "a"
+expect seen to contain "a"
+constant ages is dictionary "alice" to 30
+expect ages to not contain "bob"
+say "ok"

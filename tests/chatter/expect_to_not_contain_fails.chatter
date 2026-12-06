@@ -1,0 +1,2 @@
+constant xs is list of 1, 2, 3
+expect xs to not contain 2, "xs has", xs
