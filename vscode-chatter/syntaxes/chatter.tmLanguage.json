@@ -117,7 +117,7 @@
         },
         {
           "name": "keyword.operator.comparison.chatter",
-          "match": "\\b(is\\s+(?:less\\s+than\\s+or\\s+equal\\s+to|greater\\s+than\\s+or\\s+equal\\s+to|less\\s+than|greater\\s+than|at\\s+least|at\\s+most|not\\s+empty(?!\\s+optional\\b)|empty(?!\\s+optional\\b)|a\\s+digit|a\\s+letter|whitespace)|is\\s+not|is|contains)\\b"
+          "match": "\\b(is\\s+(?:less\\s+than\\s+or\\s+equal\\s+to|greater\\s+than\\s+or\\s+equal\\s+to|less\\s+than|greater\\s+than|at\\s+least|at\\s+most|not\\s+empty(?!\\s+optional\\b)|empty(?!\\s+optional\\b)|a\\s+digit|a\\s+letter|whitespace)|is\\s+not|is|contains|does\\s+not\\s+contain)\\b"
         },
         {
           "name": "keyword.operator.word.chatter",

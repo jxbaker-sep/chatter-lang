@@ -24,7 +24,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 - `examples/hello_world.chatter` — user-authored example
 
 ## Test status
-1342 tests passing.
+1345 tests passing.
 
 ## Language spec (current)
 
@@ -285,6 +285,7 @@ Errors: `end` outside an index slot → parse error (reserved keyword, unchanged
   - `length of L` — returns number.
   - `L is empty` / `L is not empty` — polymorphic with string; same semantics (and same compile/runtime checks) as the string form.
   - `L contains V` — binary predicate at equality precedence (same level as `is`); left-associative.
+  - `X does not contain V` — negated `contains`, polymorphic over every `contains` target (string, list, unique list, dictionary). Parsed at the same precedence as `contains` and desugared to `not (X contains V)`, so the same static/runtime type checks apply. `does` and `contain` are **not** reserved: only the exact sequence `does not contain` in operator position is recognised (`variable does is 1` still works). `expect X does not contain V` echoes its source on failure like any predicate.
   - `of` on the right-hand side binds tight — `item 3 of L + 1` means `(item 3 of L) + 1`.
 - **Mutation statements** (emit compile error for non-list / non-existent bindings). `NAME` in these forms may be any **mutation target** — see "Mutation targets" below:
   - `append EXPR to NAME`

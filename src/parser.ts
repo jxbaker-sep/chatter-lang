@@ -1666,12 +1666,33 @@ export function parse(tokens: Token[], source?: string): Program {
     return parseEquality();
   }
 
+  // `does not contain` — the negated form of `contains`. `does` and
+  // `contain` are not reserved; only this exact three-word sequence in
+  // operator position is recognised.
+  function atDoesNotContain(): boolean {
+    const n0 = peek();
+    const n1 = tokens[pos + 1];
+    const n2 = tokens[pos + 2];
+    return n0.type === 'IDENT' && n0.value === 'does'
+      && n1?.type === 'KEYWORD' && n1.value === 'not'
+      && n2?.type === 'IDENT' && n2.value === 'contain';
+  }
+
   function parseEquality(): Expression {
     let left = parseConcat();
     while (
       (peek().type === 'KEYWORD' && peek().value === 'is') ||
-      (peek().type === 'KEYWORD' && peek().value === 'contains')
+      (peek().type === 'KEYWORD' && peek().value === 'contains') ||
+      atDoesNotContain()
     ) {
+      if (peek().type === 'IDENT') {
+        // `X does not contain Y` ≡ `not (X contains Y)`
+        advance(); advance(); advance();
+        const right = parseConcat();
+        const contains = { type: 'BinaryExpression', operator: 'contains', left, right } as BinaryExpression;
+        left = { type: 'UnaryExpression', operator: 'not', operand: contains } as UnaryExpression;
+        continue;
+      }
       if (peek().value === 'contains') {
         advance();
         const right = parseConcat();

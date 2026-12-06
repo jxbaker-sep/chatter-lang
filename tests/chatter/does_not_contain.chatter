@@ -1,0 +1,15 @@
+# 'X does not contain Y' is the negation of 'X contains Y'.
+constant xs is list of 1, 2, 3
+say xs does not contain 4, xs does not contain 2
+say "hello" does not contain "z", "hello" does not contain "ell"
+constant seen is unique list of "a", "b"
+say seen does not contain "c"
+constant ages is dictionary "alice" to 30
+say ages does not contain "bob"
+if xs does not contain 9 and xs contains 1
+    say "no nine"
+end if
+expect xs does not contain 7
+variable does is 1
+variable contain is 2
+say does, contain
