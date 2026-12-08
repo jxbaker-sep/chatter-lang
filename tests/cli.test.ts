@@ -20,7 +20,7 @@ describe('chatter CLI', () => {
   test('prints usage and exits non-zero when no args', () => {
     const code = run([]);
     expect(code).toBe(1);
-    expect(errSpy).toHaveBeenCalledWith('Usage: chatter <filepath> [arg1 arg2 ...]');
+    expect(errSpy).toHaveBeenCalledWith('Usage: chatter [--no-warn] <filepath> [arg1 arg2 ...]');
   });
 
   test('prints error and exits non-zero when file missing', () => {
@@ -28,6 +28,58 @@ describe('chatter CLI', () => {
     const code = run([fake]);
     expect(code).toBe(1);
     expect(errSpy).toHaveBeenCalledWith(`File does not exist: ${fake}`);
+  });
+
+  describe('--no-warn', () => {
+    let tmp: string;
+    let stderrSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      tmp = path.join(os.tmpdir(), `chatter-warn-${Date.now()}-${Math.random()}.chatter`);
+      // An unused function produces a warning.
+      fs.writeFileSync(tmp, 'function unused is\n    say "x"\nend function\nsay "ran"\n');
+      stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    });
+
+    afterEach(() => {
+      stderrSpy.mockRestore();
+      fs.unlinkSync(tmp);
+    });
+
+    const warningText = () => stderrSpy.mock.calls.map(c => String(c[0])).join('');
+
+    test('warnings are shown by default', () => {
+      expect(run([tmp])).toBe(0);
+      expect(warningText()).toContain("unused function 'unused'");
+      expect(logSpy).toHaveBeenCalledWith('ran');
+    });
+
+    test('--no-warn before the file path silences warnings', () => {
+      expect(run(['--no-warn', tmp])).toBe(0);
+      expect(warningText()).not.toContain('warning');
+      expect(logSpy).toHaveBeenCalledWith('ran');
+    });
+
+    test('--no-warn after the file path is passed to the script, not the CLI', () => {
+      expect(run([tmp, '--no-warn'])).toBe(0);
+      expect(warningText()).toContain("unused function 'unused'");
+    });
+
+    test('--no-warn does not silence errors', () => {
+      fs.writeFileSync(tmp, 'fail "boom"\n');
+      expect(run(['--no-warn', tmp])).toBe(1);
+      expect(errSpy.mock.calls.map(c => String(c[0])).join('')).toContain('fail: boom');
+    });
+
+    test('an unknown option is rejected with usage', () => {
+      expect(run(['--bogus', tmp])).toBe(1);
+      expect(errSpy).toHaveBeenCalledWith('Unknown option: --bogus');
+    });
+
+    test('--no-warn alone prints usage', () => {
+      expect(run(['--no-warn'])).toBe(1);
+      expect(errSpy).toHaveBeenCalledWith('Usage: chatter [--no-warn] <filepath> [arg1 arg2 ...]');
+    });
   });
 
   test('returns 0 when file contains valid Chatter code', () => {

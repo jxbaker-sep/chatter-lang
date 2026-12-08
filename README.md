@@ -82,6 +82,12 @@ npm install
 npx ts-node src/index.ts examples/hello_world.chatter
 ```
 
+Arguments after the file path are passed to the script. Compiler warnings (unused bindings, unused imports) print to stderr without stopping the program; pass `--no-warn` before the file path to silence them:
+
+```bash
+npx ts-node src/index.ts --no-warn examples/hello_world.chatter
+```
+
 ## Testing
 
 ```bash

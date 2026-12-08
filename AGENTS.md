@@ -3,7 +3,7 @@
 ## Project
 Path: `/Users/jxbaker/dev/chatter`
 Stack: TypeScript, Jest, Node. Scripts: `npm test`, `npm run build`, `npm run dev`.
-CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
+CLI: `npx ts-node src/index.ts [--no-warn] <file.chatter> [args...]` runs the full pipeline. Options go before the file path; everything after it is passed to the script. `--no-warn` silences compiler warnings (errors still print); unknown `--` options → usage error.
 
 ## Architecture (two-phase)
 1. **Compiler**: lex → parse → emit bytecode
@@ -24,7 +24,7 @@ CLI: `npx ts-node src/index.ts <file.chatter>` runs the full pipeline.
 - `examples/hello_world.chatter` — user-authored example
 
 ## Test status
-1348 tests passing.
+1354 tests passing.
 
 ## Language spec (current)
 
@@ -575,6 +575,8 @@ The compiler emits non-fatal warnings to stderr. Warnings do not prevent executi
 **Not warned about:** exported functions, exported constants (`export constant`), `it`, `accumulator`, compiler-generated temps (names starting with `_`), struct formatter functions (names starting with `__`).
 
 **Suppression convention:** any user-chosen name beginning with `_` is silently exempt from all unused warnings (e.g. `_unused`, `_` as a throwaway loop variable). This applies to constants, variables, parameters, loop variables, functions, and imports.
+
+**Silencing:** `chatter --no-warn FILE` suppresses all warning output (the program still compiles and runs identically).
 
 **Output format:** same source-location format as errors but with `warning:` prefix. Sent to stderr; one blank line between warnings. Sorted by line number.
 
