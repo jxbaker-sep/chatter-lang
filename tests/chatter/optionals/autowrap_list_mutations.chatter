@@ -1,0 +1,35 @@
+# A bare T is auto-wrapped when stored into an 'optional T' element slot
+# by append / prepend / insert at / change item / add (unique list).
+struct Range
+    number low
+    number high
+end struct
+
+constant r is make Range with low 1, high 2
+constant ranges is an empty list of optional Range
+append r to ranges
+prepend none to ranges
+insert r at 2 in ranges
+change item end of ranges to (make Range with low 3, high 4)
+say ranges
+
+constant ns is an empty list of optional number
+append 5 to ns
+append none to ns
+change item 2 of ns to 6
+say ns
+
+constant u is an empty unique list of optional number
+add 3 to u
+add 3 to u
+add none to u
+say u
+
+constant grid is list of (an empty list of optional string)
+append "x" to item 1 of grid
+say grid
+
+constant first is item 1 of ns
+if first is not none
+    say first + 1
+end if

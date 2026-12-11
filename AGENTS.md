@@ -24,7 +24,7 @@ CLI: `npx ts-node src/index.ts [--no-warn] <file.chatter> [args...]` runs the fu
 - `examples/hello_world.chatter` — user-authored example
 
 ## Test status
-1367 tests passing.
+1370 tests passing.
 
 ## Language spec (current)
 
@@ -445,7 +445,7 @@ An **optional** wraps any type T as `optional T` — a value that is either pres
 - `optional T` is distinct from `T`. Known optional operands to arithmetic/comparison/logical/if/while/length/contains/is empty → compile error unless narrowed.
 - `ChatterType` gains `{ kind: 'optional'; element: ChatterType }`. `typeCode` encodes as `opt:<inner>`. `typeToString` renders as `optional T`.
 
-**Auto-wrapping**: a bare `T` value is implicitly wrapped (`WRAP_OPTIONAL`) when placed into an `optional T` slot (function return, argument, struct field, list element, dict value). The compiler emits WRAP_OPTIONAL in these positions; nothing changes for the user's source.
+**Auto-wrapping**: a bare `T` value is implicitly wrapped (`WRAP_OPTIONAL`) when placed into an `optional T` slot (function return, argument, struct field, list element, dict value — including values stored by `append` / `prepend` / `insert at` / `change item` into a `list of optional T`, `add` into a `unique list of optional T`, and `change value of` into a `dictionary … to optional V`). Bare `none` is likewise accepted in those mutation slots. The compiler emits WRAP_OPTIONAL in these positions (`compileExprWithExpected` / `compileElementValue`); nothing changes for the user's source.
 
 **Flow-typing narrowing**: the compiler maintains a stack of narrowing maps. When a variable of type `optional T` is narrowed, its static type becomes `T` and the compiler emits `UNWRAP_OPTIONAL` on load. Narrowing patterns:
 - `if x is not none ... end if` — x narrowed to T in body.

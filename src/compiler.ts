@@ -1685,8 +1685,11 @@ export class Compiler {
 
   private compileExprWithExpected(expr: Expression, expected: ChatterType, out: Instruction[], bindings: Scope): void {
     const actual = this.staticType(expr, bindings);
+    if (expr.type === 'NoneLiteral' && !expr.optionalType && expected.kind !== 'optional') {
+      throw new CompileError("cannot infer type of none — give it a type with 'empty optional T' (e.g. 'empty optional number')", this.currentLoc);
+    }
     if (!this.canAssignToExpected(expected, actual, expr)) {
-      throw new CompileError(`Type mismatch: expected ${typeToString(expected)}, got ${typeToString(actual!)}`, this.currentLoc);
+      throw new CompileError(`Type mismatch: expected ${typeToString(expected)}, got ${actual ? typeToString(actual) : 'unknown'}`, this.currentLoc);
     }
     if (expr.type === 'NoneLiteral') {
       if (expected.kind !== 'optional') {
@@ -1935,7 +1938,7 @@ export class Compiler {
     } else {
       const rhs = this.staticType(stmt.value, bindings);
       const rc = elementCode(rhs);
-      if (rc !== null && !typesEqual(rc, type.element)) {
+      if (rc !== null && !this.canAssignToExpected(type.element, rhs, stmt.value)) {
         throw new CompileError(
           `Type mismatch: cannot assign ${elementHuman(rc)} to list of ${elementHuman(type.element)}`,
         this.currentLoc);
@@ -1955,14 +1958,14 @@ export class Compiler {
       this.emit(out, { op: 'LOAD', name: listTmp });
       this.endLenTmpStack.push(lenTmp);
       try { this.compileExpr(stmt.index, out, bindings); } finally { this.endLenTmpStack.pop(); }
-      this.compileExpr(stmt.value, out, bindings);
+      this.compileElementValue(type, stmt.value, out, bindings);
       this.emit(out, { op: 'LIST_SET' });
       this.emit(out, { op: 'DELETE', name: listTmp });
       this.emit(out, { op: 'DELETE', name: lenTmp });
     } else {
       tgt.load();
       this.compileExpr(stmt.index, out, bindings);
-      this.compileExpr(stmt.value, out, bindings);
+      this.compileElementValue(type, stmt.value, out, bindings);
       this.emit(out, { op: 'LIST_SET' });
     }
     tgt.cleanup();
@@ -2038,11 +2041,29 @@ export class Compiler {
     if (listType && listType.kind === 'list') {
       const rhs = this.staticType(value, bindings);
       const rc = elementCode(rhs);
-      if (rc !== null && !typesEqual(rc, listType.element)) {
+      if (rc !== null && !this.canAssignToExpected(listType.element, rhs, value)) {
         throw new CompileError(
           `Type mismatch: cannot ${op} ${elementHuman(rc)} to list of ${elementHuman(listType.element)}`,
         this.currentLoc);
       }
+    }
+  }
+
+  /**
+   * Compile a value being stored into a list / unique list. When the
+   * container's element type is known, compile against it so a bare `T` is
+   * auto-wrapped into an `optional T` element slot (and `none` gets its type).
+   */
+  private compileElementValue(
+    containerType: ChatterType | null,
+    value: Expression,
+    out: Instruction[],
+    bindings: Scope,
+  ): void {
+    if (containerType && (containerType.kind === 'list' || containerType.kind === 'uniqueList')) {
+      this.compileExprWithExpected(value, containerType.element, out, bindings);
+    } else {
+      this.compileExpr(value, out, bindings);
     }
   }
 
@@ -2054,7 +2075,7 @@ export class Compiler {
     const lt = this.compileListMutationTarget(stmt, bindings, out, 'append');
     this.checkElementType(lt.type, stmt.value, bindings, 'append');
     lt.load();
-    this.compileExpr(stmt.value, out, bindings);
+    this.compileElementValue(lt.type, stmt.value, out, bindings);
     this.emit(out, { op: 'LIST_APPEND' });
     lt.cleanup();
   }
@@ -2067,7 +2088,7 @@ export class Compiler {
     const lt = this.compileListMutationTarget(stmt, bindings, out, 'prepend');
     this.checkElementType(lt.type, stmt.value, bindings, 'prepend');
     lt.load();
-    this.compileExpr(stmt.value, out, bindings);
+    this.compileElementValue(lt.type, stmt.value, out, bindings);
     this.emit(out, { op: 'LIST_PREPEND' });
     lt.cleanup();
   }
@@ -2081,7 +2102,7 @@ export class Compiler {
     this.checkElementType(lt.type, stmt.value, bindings, 'insert');
     lt.load();
     this.compileExpr(stmt.index, out, bindings);
-    this.compileExpr(stmt.value, out, bindings);
+    this.compileElementValue(lt.type, stmt.value, out, bindings);
     this.emit(out, { op: 'LIST_INSERT' });
     lt.cleanup();
   }
@@ -2182,13 +2203,13 @@ export class Compiler {
     if (stmt.op === 'add' && info.type && info.type.kind === 'uniqueList') {
       const rhs = this.staticType(stmt.value, bindings);
       const rc = elementCode(rhs);
-      if (rc !== null && !typesEqual(rc, info.type.element)) {
+      if (rc !== null && !this.canAssignToExpected(info.type.element, rhs, stmt.value)) {
         throw new CompileError(
           `Type mismatch: cannot add ${elementHuman(rc)} to unique list of ${elementHuman(info.type.element)}`,
         this.currentLoc);
       }
       this.emit(out, { op: 'LOAD', name: info.mangled });
-      this.compileExpr(stmt.value, out, bindings);
+      this.compileElementValue(info.type, stmt.value, out, bindings);
       this.emit(out, { op: 'UNIQUE_LIST_ADD' });
       return;
     }
@@ -2276,15 +2297,16 @@ export class Compiler {
       );
     }
     if (slotType.kind !== 'uniqueList') return false;
-    const rc = elementCode(this.staticType(stmt.value, bindings));
-    if (rc !== null && !typesEqual(rc, slotType.element)) {
+    const rhsType = this.staticType(stmt.value, bindings);
+    const rc = elementCode(rhsType);
+    if (rc !== null && !this.canAssignToExpected(slotType.element, rhsType, stmt.value)) {
       throw new CompileError(
         `Type mismatch: cannot add ${elementHuman(rc)} to unique list of ${elementHuman(slotType.element)}`,
         this.currentLoc,
       );
     }
     this.compileExpr(slotExpr, out, bindings);
-    this.compileExpr(stmt.value, out, bindings);
+    this.compileElementValue(slotType, stmt.value, out, bindings);
     this.emit(out, { op: 'UNIQUE_LIST_ADD' });
     return true;
   }
