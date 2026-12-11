@@ -1,0 +1,4 @@
+use largest_number, smallest_number from "std:math"
+say largest_number, smallest_number
+expect -largest_number is smallest_number
+say largest_number - 1, smallest_number + 1

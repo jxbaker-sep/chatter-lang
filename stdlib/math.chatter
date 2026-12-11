@@ -3,6 +3,11 @@
 # Numeric utility functions written in Chatter itself.
 # Stubs live here until the real implementations are written by hand.
 
+# largest_number / smallest_number: the bounds of Chatter's number type,
+# ±(2^53 − 1). Arithmetic that goes past either one is a runtime error.
+export constant largest_number is 9_007_199_254_740_991
+export constant smallest_number is -9_007_199_254_740_991
+
 # min: smallest number in a non-empty list.
 # Runtime error on empty input.
 export function min takes list of number xs returns number is

@@ -1,0 +1,2 @@
+use largest_number from "std:math"
+say largest_number + 1
