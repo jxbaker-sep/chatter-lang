@@ -1,0 +1,11 @@
+use make_priority_queue_with, enqueue, dequeue from "std:priority_queue"
+struct Job
+    string name
+    number cost
+end struct
+constant pq is the result of make_priority_queue_with (make Job with name "build", cost 30) priority 30
+enqueue pq with (make Job with name "lint", cost 5) priority 5
+dequeue pq
+say it
+dequeue pq
+say name of it

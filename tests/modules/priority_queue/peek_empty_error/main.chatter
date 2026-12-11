@@ -1,0 +1,4 @@
+use make_priority_queue_with, dequeue, peek from "std:priority_queue"
+constant pq is the result of make_priority_queue_with 1 priority 1
+dequeue pq
+peek pq

@@ -1,0 +1,9 @@
+use make_priority_queue_with, enqueue, peek, peek_priority, size_of from "std:priority_queue"
+constant pq is the result of make_priority_queue_with "b" priority 7
+enqueue pq with "a" priority 3
+peek pq
+say it
+peek_priority pq
+say it
+size_of pq
+say it

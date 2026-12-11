@@ -1,0 +1,2 @@
+Job(name: "lint", cost: 5)
+build

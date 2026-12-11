@@ -1,0 +1,10 @@
+use make_priority_queue_with, enqueue, dequeue from "std:priority_queue"
+constant pq is the result of make_priority_queue_with "first" priority 2
+enqueue pq with "early" priority 1
+enqueue pq with "second" priority 2
+enqueue pq with "later" priority 1
+enqueue pq with "third" priority 2
+repeat while pq is not empty
+    dequeue pq
+    say it
+end repeat

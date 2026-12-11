@@ -1,0 +1,9 @@
+use make_priority_queue_with, enqueue, PriorityQueue, size_of from "std:priority_queue"
+function add_urgent takes PriorityQueue of string queue is
+    enqueue queue with "urgent" priority 0
+end function
+constant pq is the result of make_priority_queue_with "normal" priority 5
+constant alias is pq
+add_urgent alias
+size_of pq
+say it
