@@ -1,0 +1,20 @@
+# `next` and `exit` as function names; `next repeat` / `exit repeat` still work.
+function next is
+    say "next called"
+end function
+
+function exit takes number code is
+    say "exit with", code
+end function
+
+next
+exit 3
+repeat with i from 1 to 3
+    if i is 1
+        next repeat
+    end if
+    if i is 3
+        exit repeat
+    end if
+    say i
+end repeat

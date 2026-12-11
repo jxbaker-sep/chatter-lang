@@ -24,7 +24,7 @@ CLI: `npx ts-node src/index.ts [--no-warn] <file.chatter> [args...]` runs the fu
 - `examples/hello_world.chatter` — user-authored example
 
 ## Test status
-1354 tests passing.
+1365 tests passing.
 
 ## Language spec (current)
 
@@ -83,8 +83,8 @@ CLI: `npx ts-node src/index.ts [--no-warn] <file.chatter> [args...]` runs the fu
 - `NAME firstArg LABEL1 val1 LABEL2 val2` — function call: first arg positional, rest selected by the declared separator labels. Calling a name that isn't a local function, an imported function, or a generic function is a **compile error** — `Undefined function: 'X' (is it missing from a 'use ... from' import?)` — even if the call is never reached at runtime. (It used to be a runtime error raised when the call executed.)
 - `if cond ... [else if cond ... ]* [else ...] end if` — the closing `end if` qualifier is **required** (bare `end` is a parse error).
 - `repeat N times ... end [repeat]` — run body N times. N must be a number; N=0 = 0 iterations; N<0 = runtime error.
-- `repeat forever ... end repeat` — unconditional loop; leave it with `exit repeat`, `return`, or `fail`. `next repeat` jumps back to the top. `forever` is a reserved keyword. See the path-termination analyzer for how it interacts with missing-return checks.
-- `repeat with i from A down to B ... end repeat` — inclusive descending range loop (`i` = A, A−1, …, B). If A < B, zero iterations. `by STEP` is **not** supported with `down to` in v1 (compile error `does not support 'by' in v1`). Same scoping rules as the ascending form. `down` is a reserved keyword.
+- `repeat forever ... end repeat` — unconditional loop; leave it with `exit repeat`, `return`, or `fail`. `next repeat` jumps back to the top. `forever` is a contextual keyword (not reserved). See the path-termination analyzer for how it interacts with missing-return checks.
+- `repeat with i from A down to B ... end repeat` — inclusive descending range loop (`i` = A, A−1, …, B). If A < B, zero iterations. `by STEP` is **not** supported with `down to` in v1 (compile error `does not support 'by' in v1`). Same scoping rules as the ascending form. `down` is a contextual keyword (not reserved).
 - `repeat with i from A to B ... end [repeat]` — inclusive range loop. `i` is block-scoped (mutable across iterations, invisible after loop). `i` cannot shadow outer bindings (compile error). `constant i is ...` inside body also a compile error (duplicate binding). If A > B, zero iterations.
 - `repeat while cond ... end [repeat]` — pre-test while loop. `cond` must be a boolean (runtime error otherwise). Note: without mutable state, rarely useful for now.
 - All three variants require `end repeat` as the closer (bare `end` is a parse error).
@@ -122,7 +122,7 @@ CLI: `npx ts-node src/index.ts [--no-warn] <file.chatter> [args...]` runs the fu
   - `a is greater than b` → `>`
   - `a is at least b` → `>=` (also spelled `a is greater than or equal to b`)
   - Non-number operands → RuntimeError ("Type mismatch: comparison requires numbers"). Positive forms only (no `is not less than` etc. yet).
-  - Reserved keywords added: `less`, `greater`, `than`, `at`, `least`, `most`.
+  - Reserved keywords: `less`, `greater`, `at`. (`than`, `least`, `most`, `equal` are contextual, not reserved.)
 - Logical: `not` (unary, strict — operand must be boolean), `and`, `or` (binary, **short-circuit**: RHS is evaluated only when needed). Precedence: `is`/`is not` > `not` > `and`/`or`.
 - Unary `-` on numbers: `-EXPR` is legal anywhere a primary is (literals, vars, expressions). Binds tighter than `**`, so `-2 ** 2 = 4` (i.e. `(-2) ** 2`). Operand must be `number` or compile error.
 - **Hybrid paren rule** for `and`/`or`: same-operator chains fine; mixing `and` with `or` at same level = compile error ("parentheses required"). `(a and b) or c` is OK. Parens reset context.
@@ -161,17 +161,17 @@ Rules:
 
 Note: `by` is reserved (it has special meaning in `multiply X by Y`, `divide X by Y`, `sort NAME by KEY`, and `repeat with i from A to B by STEP`) but is **not** a stop keyword — it may be used as a function parameter / call-site separator label (e.g. `function multiply_complex takes ComplexNumber lhs by ComplexNumber rhs ...`). The four constructs above each begin with their own reserved keyword (`multiply` / `divide` / `sort` / `repeat`), so dere is no parse-time ambiguity.
 
-### Keywords reserved for loop control
-`exit`, `next` (each only meaningful in the two-word sequences `exit repeat` / `next repeat`; bare `exit` / `next` is a parse error). `forever` (in `repeat forever`) and `down` (in `repeat with i from A down to B`) are also reserved.
+### Loop-control words (contextual)
+`exit`, `next`, `forever`, `down`, `times` are **not** reserved — see "Contextual (non-reserved) keywords" below. `exit repeat` / `next repeat` work as before; a bare `exit` / `next` parses as a call and, absent a function of that name, reports `Undefined function: 'exit' … — did you mean 'exit repeat'? (expected 'repeat' after 'exit')`.
 
 ### Keywords reserved for lists
-`list`, `of`, `empty`, `unique`, `item`, `last`, `length`, `contains`, `append`, `prepend`, `insert`, `in`, `remove`
+`list`, `of`, `empty`, `item`, `items`, `contains`, `append`, `prepend`, `insert`, `in`, `remove`. (`unique`, `last`, `length` are contextual.)
 
 ### Keywords reserved for string operations
-`character`, `characters` (new). `length`, `contains`, `last`, `of` are shared with lists.
+`character`, `characters`. `contains`, `of` are shared with lists.
 
-### Keywords reserved for file I/O
-`read`, `file`, `lines`. See "File I/O" below.
+### File I/O words (contextual)
+`read`, `file`, `lines` are **not** reserved. See "File I/O" below and "Contextual (non-reserved) keywords".
 
 ### Keywords reserved for modules
 `use`, `from`, `export`. See "Modules (v1)" below. (`from` is also reused by the `subtract X from Y` form and the `dictionary from K to V` type spelling.)
@@ -182,11 +182,28 @@ Note: `by` is reserved (it has special meaning in `multiply X by Y`, `divide X b
 ### Keywords reserved for higher-order list ops
 `sort`, `map`, `filter`, `reduce`, `using`, `where`, `starting`, `ascending`, `descending`, `accumulator`. See "Higher-order list operations (v1)" below.
 
-### Keywords reserved for type aliases
-`type`. See "Type aliases (v1)" below.
+### Type-alias / optional / mutable words
+`none` is reserved. `type`, `optional`, `mutable`, `over` are contextual (see below). See "Type aliases (v1)", "Optionals (v1)" and "Mutable structs (v1)".
 
-### Keywords reserved for optional and mutable struct types
-`optional`, `none`, `mutable`. See "Optionals (v1)" and "Mutable structs (v1)" below.
+### Contextual (non-reserved) keywords
+These words lex as ordinary `IDENT` tokens, so they may be used as variable / constant / parameter / function / loop-variable / struct-field names and as call or parameter separator labels. The parser gives them their keyword meaning only when the surrounding shape matches (keyword meaning wins whenever it does). Helpers in `src/parser.ts`: `isWord(tok, w)` / `consumeWord(w)`.
+- `times` — after the count expression in `repeat EXPR times` (`repeat times times` works).
+- `forever` — `repeat forever` immediately followed by end of line; otherwise `repeat forever times` is a counted loop over a binding named `forever`.
+- `down` — `repeat with i from A down to B` (`down` followed by `to`).
+- `than` — after `less` / `greater`; `equal` — in `or equal to` after those; `least` / `most` — after `at`.
+- `over` — after the name in `function NAME over T …` / `[mutable] struct NAME over T …`.
+- `file` — in `read file EXPR` and `lines of file EXPR`.
+- `lines` — `lines of file EXPR` when the token after `file` can start an expression; otherwise `lines of X` is ordinary field access (`lines of file` with a binding named `file`).
+- `length` — `length` followed by `of` is always the length expression (including in index slots and after `the`; struct `length`-field lowering unchanged). Bare `length` is an identifier.
+- `last` — followed by `item` / `character` → `last item of` / `last character of`; otherwise identifier (and `last of X` is field access).
+- `unique` — followed by `list` → unique-list type / literal / `empty unique list of T`.
+- `optional` — in type positions always the optional type constructor; also `empty optional T` and `is empty optional T`. Declaring a struct or type alias named `optional` → parse error `cannot name a struct 'optional' — 'optional' is the optional type constructor`.
+- `mutable` — at statement start (or after `export`) followed by `struct` → mutable struct decl. In type positions, `mutable NAME` still reports `redundant 'mutable' at type reference`.
+- `type` — at statement start, `type IDENT is …` (or `export type …`) → type alias (inside a function body still errors `'type' alias declarations may only appear at module top level`). Otherwise a call to a function named `type`.
+- `read` — at statement start followed by `file` + an expression → `read file EXPR`; otherwise a call.
+- `next` / `exit` — at statement start followed by `repeat` → `next repeat` / `exit repeat`; otherwise a call.
+Other pre-existing contextual words: `the`, `an`, `a`, `code`, `value`, `keys`, `values`, `be`, `contain`, `does`, `digit`, `letter`, `whitespace`, `result`, `then`, `format`.
+Golden tests: `tests/chatter/contextual_keywords/`. The VS Code TextMate grammar still highlights these words as keywords regardless of use.
 
 ### Modules (v1)
 One file = one module. The file path (normalized absolute) identifies the module; the entry file passed to the `chatter` CLI is module #1 and may `use` and/or `export` just like any other module.
@@ -249,7 +266,7 @@ One file = one module. The file path (normalized absolute) identifies the module
 - **Concat** `&` — binary OP, **lower precedence than `+`/`-`** (own level between equality and additive), left-assoc. Both sides coerced to string (`String(n)` for numbers, `"true"`/`"false"` for booleans, `say`-style `[...]` formatter for lists). Always returns string. Never a type error. Example: `"x=" & 1 + 2` → `"x=3"` because `+` binds tighter than `&`.
 - **`length of S`** — polymorphic with list; returns character count.
 - **`S is empty`** / **`S is not empty`** — polymorphic with list; true iff `length of S` equals 0 (respectively > 0). Compile error when `S` is statically known to be non-string and non-list; runtime error ("'is empty' requires a string or list, got X") when the static type is unknown and the value is neither. Does NOT update `it`.
-- **`length of X` / `X is empty` on structs with a `length` field.** `length` is a reserved keyword, so `length of X` always parses as the length expression; when `X`'s static type is a struct or mutable struct (including generic instantiations) with a field named `length`, the compiler lowers it to a read of that field (`STRUCT_GET` / `MUTABLE_STRUCT_GET`). Likewise `X is empty` / `X is not empty` / `expect X to be empty` / `to not be empty` lower to `length of X is 0` when the field is a `number`. A struct without a `length` field → compile error (`… a struct needs a 'length' field to be tested with 'is empty'`); a non-number `length` field → compile error. Decided **statically only**: when `X`'s type is unknown at compile time, the ordinary `LENGTH` / `IS_EMPTY` ops run and reject structs at runtime. `std:queue`'s `Queue` and `std:linked_list`'s `LinkedList` both keep a cached `length` field, so `length of queue` and `queue is empty` are O(1).
+- **`length of X` / `X is empty` on structs with a `length` field.** `length` followed by `of` always parses as the length expression; when `X`'s static type is a struct or mutable struct (including generic instantiations) with a field named `length`, the compiler lowers it to a read of that field (`STRUCT_GET` / `MUTABLE_STRUCT_GET`). Likewise `X is empty` / `X is not empty` / `expect X to be empty` / `to not be empty` lower to `length of X is 0` when the field is a `number`. A struct without a `length` field → compile error (`… a struct needs a 'length' field to be tested with 'is empty'`); a non-number `length` field → compile error. Decided **statically only**: when `X`'s type is unknown at compile time, the ordinary `LENGTH` / `IS_EMPTY` ops run and reject structs at runtime. `std:queue`'s `Queue` and `std:linked_list`'s `LinkedList` both keep a cached `length` field, so `length of queue` and `queue is empty` are O(1).
 - **`S contains T`** — polymorphic with list; both sides must be strings (enforced statically when LHS type is known-string; runtime error otherwise). `""` contains `""` → true.
 - **`character N of S`** — 1-indexed char access; OOB/non-string/non-number → runtime error. `N` may use the `end` index sentinel (see below).
 - **`characters A to B of S`** — inclusive substring. `A > B` → `""`. `A < 1` or `B > length` → runtime error. Both `A` and `B` may use the `end` index sentinel (see below).
@@ -407,7 +424,7 @@ Naming sugar for any type annotation. Pure compile-time — no runtime represent
 - **Single namespace.** Alias names share the namespace with structs, functions, and imported names. Collision → compile error `name 'X' is already defined`.
 - **Forward references within a module are allowed** (parallel to forward struct refs). `type Coord is Point` may appear before `struct Point`.
 - **Cycle detection** via DFS through alias bodies: `type A is B / type B is A` → compile error `circular type alias: A → B → A`. Self-cycle `type A is A` → `circular type alias: A → A`.
-- **`type` is a reserved keyword.** Cannot be used as an identifier.
+- **`type` is a contextual keyword** (not reserved): only `type IDENT is …` at statement start declares an alias; otherwise `type` is an ordinary identifier / function name.
 - **Aliases may reference imported names**: `use Point from "geom"` then `type P is Point` is legal. Aliases of imported structs, imported aliases, or complex types containing imported structs (e.g. `type HeightMap is dictionary from Point to unique list of Point`) all work — the compiler resolves them using the already-registered mangled names.
 - **`export type` + `use ... from`** work just like functions/structs. The exported alias is shipped as its fully-expanded `ChatterType` so importers don't need to walk the source's alias chain. Mangled per-module like structs (`<moduleId>::<Name>`).
 - **Error messages always print the expanded form.** `function f takes Counts c` where `type Counts is dictionary from string to number` and the caller passes a `list of number` → error says `expected dictionary from string to number, got list of number`, NOT `expected Counts`. Multiple aliases of the same underlying type therefore look identical in errors, which is the right call (avoids confusion).

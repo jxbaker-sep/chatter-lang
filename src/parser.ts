@@ -44,43 +44,50 @@ const CALLABLE_KEYWORD_NAMES = new Set(['append', 'prepend']);
 
 const NAMED_ARG_STOP_KEYWORDS = new Set([
   'and', 'or', 'not', 'if', 'else', 'end',
-  'true', 'false', 'is', 'say', 'constant', 'function', 'over', 'takes', 'returns', 'return',
-  'repeat', 'times', 'while', 'forever', 'exit', 'next',
-  'less', 'greater', 'than', 'at', 'least', 'most', 'equal',
-  'variable', 'change', 'add', 'subtract', 'multiply', 'divide', 'mod', 'down',
-  'list', 'of', 'empty', 'unique', 'dictionary',
-  'item', 'last', 'length', 'contains',
+  'true', 'false', 'is', 'say', 'constant', 'function', 'takes', 'returns', 'return',
+  'repeat', 'while',
+  'less', 'greater', 'at',
+  'variable', 'change', 'add', 'subtract', 'multiply', 'divide', 'mod',
+  'list', 'of', 'empty', 'dictionary',
+  'item', 'contains',
   'append', 'prepend', 'insert', 'remove',
   'character', 'characters',
   'items',
   'expect', 'fail',
   'use', 'export',
   'struct', 'make',
-  'type',
   'sort', 'map', 'filter', 'reduce',
   'using', 'where', 'starting', 'ascending', 'descending', 'accumulator',
-  'optional', 'none', 'mutable',
-]);;
+  'none',
+]);
 
 // Keywords that legally begin an expression (see parsePrimary / parseLogicalNot).
+// (Contextual words such as `length`, `last`, `unique`, `lines` lex as IDENT
+// and are therefore covered by the IDENT case.)
 const EXPRESSION_START_KEYWORDS = new Set([
   'true', 'false',
   'not',
-  'last',
-  'length',
   'item',
   'character', 'characters',
   'items',
   'empty',
   'list',
-  'unique',
   'dictionary',
-  'lines',
   'make',
   'map', 'filter', 'reduce',
   'accumulator',
   'none',
 ]);
+
+// True when `t` is the contextual (non-reserved) word `value`. These words
+// lex as IDENT; the parser recognises them by shape.
+function isWord(t: Token | undefined, value: string): boolean {
+  return t !== undefined && t.type === 'IDENT' && t.value === value;
+}
+
+function isKw(t: Token | undefined, value: string): boolean {
+  return t !== undefined && t.type === 'KEYWORD' && t.value === value;
+}
 
 function canStartExpression(tok: Token): boolean {
   if (tok.type === 'NUMBER' || tok.type === 'STRING' || tok.type === 'IDENT' || tok.type === 'LPAREN') {
@@ -156,6 +163,30 @@ export function parse(tokens: Token[], source?: string): Program {
     return advance();
   }
 
+  // Consume a contextual (non-reserved) word, which lexes as IDENT.
+  function consumeWord(value: string): Token {
+    const tok = peek();
+    if (!isWord(tok, value)) {
+      throw new ParseError(`Expected '${value}' but got '${tok.value}'`, tok);
+    }
+    return advance();
+  }
+
+  // In a `make X with F V, ...` / `E with F V, ...` chain, is the token at
+  // `p` (just after a comma) the next field name? Words that begin a
+  // contextual expression form (`unique list`, `last item`) end the chain,
+  // matching how the reserved expression-start keywords behave.
+  function isFieldNameAfterComma(p: number): boolean {
+    const t = tokens[p];
+    if (t?.type === 'IDENT') {
+      const t1 = tokens[p + 1];
+      if (t.value === 'unique' && isKw(t1, 'list')) return false;
+      if (t.value === 'last' && (isKw(t1, 'item') || isKw(t1, 'character'))) return false;
+      return true;
+    }
+    return t?.type === 'KEYWORD' && !EXPRESSION_START_KEYWORDS.has(t.value);
+  }
+
   function consumeCallableName(): Token {
     const tok = peek();
     if (tok.type === 'IDENT' || (tok.type === 'KEYWORD' && CALLABLE_KEYWORD_NAMES.has(tok.value))) {
@@ -206,7 +237,7 @@ export function parse(tokens: Token[], source?: string): Program {
   // `is empty optional T` (comparison with a typed none).
   function nextIsOptional(offset: number): boolean {
     const t = tokens[pos + offset];
-    return t?.type === 'KEYWORD' && t.value === 'optional';
+    return isWord(t, 'optional');
   }
 
   function withLoc<T extends object>(node: T, tok: Token): T {
@@ -238,11 +269,7 @@ export function parse(tokens: Token[], source?: string): Program {
         case 'divide':   return parseDivideStatement();
         case 'function': return parseFunctionDeclaration(false);
         case 'export':   return parseExportStatement();
-        case 'mutable':
-          if (tokens[pos + 1]?.type === 'KEYWORD' && tokens[pos + 1]?.value === 'struct') return parseStructDeclaration(false, true);
-          throw new ParseError(`Unexpected keyword '${tok.value}'`, tok);
         case 'struct':   return parseStructDeclaration(false, false);
-        case 'type':     return parseTypeAliasDeclaration(false);
         case 'use':      return parseUseStatement();
         case 'return':   return parseReturnStatement();
         case 'if':       return parseIfStatement();
@@ -253,11 +280,8 @@ export function parse(tokens: Token[], source?: string): Program {
           return parseKeywordMutationOrCall(parsePrependStatement);
         case 'insert':   return parseInsertStatement();
         case 'remove':   return parseRemoveStatement();
-        case 'read':     return parseReadFileStatement();
         case 'expect':   return parseExpectStatement();
         case 'fail':     return parseFailStatement();
-        case 'exit':     return parseExitRepeatStatement();
-        case 'next':     return parseNextRepeatStatement();
         case 'sort':     return parseSortStatement();
         case 'map':
         case 'filter':
@@ -267,6 +291,26 @@ export function parse(tokens: Token[], source?: string): Program {
       }
     }
     if (tok.type === 'IDENT') {
+      // Contextual statement-starting words (not reserved; otherwise a call).
+      const t1 = tokens[pos + 1];
+      const t2 = tokens[pos + 2];
+      switch (tok.value) {
+        case 'mutable':
+          if (isKw(t1, 'struct')) return parseStructDeclaration(false, true);
+          break;
+        case 'type':
+          if (t1?.type === 'IDENT' && isKw(t2, 'is')) return parseTypeAliasDeclaration(false);
+          break;
+        case 'read':
+          if (isWord(t1, 'file') && t2 !== undefined && canStartExpression(t2)) return parseReadFileStatement();
+          break;
+        case 'exit':
+          if (isKw(t1, 'repeat')) return parseExitRepeatStatement();
+          break;
+        case 'next':
+          if (isKw(t1, 'repeat')) return parseNextRepeatStatement();
+          break;
+      }
       return parseCallStatement();
     }
     throw new ParseError(
@@ -439,19 +483,19 @@ export function parse(tokens: Token[], source?: string): Program {
     const next = peek();
     if (next.type === 'KEYWORD' && next.value === 'less') {
       advance();
-      consume('KEYWORD', 'than');
+      consumeWord('than');
       op = '<';
     } else if (next.type === 'KEYWORD' && next.value === 'greater') {
       advance();
-      consume('KEYWORD', 'than');
+      consumeWord('than');
       op = '>';
     } else if (next.type === 'KEYWORD' && next.value === 'at') {
       advance();
       const after = peek();
-      if (after.type === 'KEYWORD' && after.value === 'least') {
+      if (isWord(after, 'least')) {
         advance();
         op = '>=';
-      } else if (after.type === 'KEYWORD' && after.value === 'most') {
+      } else if (isWord(after, 'most')) {
         advance();
         op = '<=';
       } else {
@@ -492,14 +536,22 @@ export function parse(tokens: Token[], source?: string): Program {
     const t1 = tokens[pos + 1];
     if (!t1) return;
     if (t1.type === 'KEYWORD' && (
-      t1.value === 'length' ||
       t1.value === 'item' ||
-      t1.value === 'last' ||
       t1.value === 'character' ||
       t1.value === 'characters' ||
-      t1.value === 'items' ||
-      t1.value === 'lines'
+      t1.value === 'items'
     )) {
+      advance();
+      return;
+    }
+    // Contextual noun words: `the length of`, `the lines of file`,
+    // `the last item of`, `the last character of` (also inside index slots).
+    const t2c = tokens[pos + 2];
+    if ((isWord(t1, 'length') || isWord(t1, 'lines')) && isKw(t2c, 'of')) {
+      advance();
+      return;
+    }
+    if (isWord(t1, 'last') && (isKw(t2c, 'item') || isKw(t2c, 'character'))) {
       advance();
       return;
     }
@@ -798,7 +850,7 @@ export function parse(tokens: Token[], source?: string): Program {
 
   function parseTypeAnnotation(): TypeAnnotation {
     const tok = peek();
-    if (tok.type === 'KEYWORD' && tok.value === 'optional') {
+    if (isWord(tok, 'optional')) {
       advance();
       const inner = parseTypeAnnotation();
       if (inner.kind === 'optional') {
@@ -806,13 +858,13 @@ export function parse(tokens: Token[], source?: string): Program {
       }
       return { kind: 'optional', element: inner };
     }
-    if (tok.type === 'KEYWORD' && tok.value === 'unique') {
+    if (isWord(tok, 'unique') && isKw(tokens[pos + 1], 'list')) {
       advance();
       consume('KEYWORD', 'list');
       consume('KEYWORD', 'of');
       return { kind: 'uniqueList', element: parseTypeAnnotation() };
     }
-    if (tok.type === 'KEYWORD' && tok.value === 'mutable') {
+    if (isWord(tok, 'mutable') && tokens[pos + 1]?.type === 'IDENT') {
       const nameTok = tokens[pos + 1];
       const hint = nameTok?.type === 'IDENT' ? `; just write '${nameTok.value}'` : '';
       throw new ParseError(
@@ -892,7 +944,7 @@ export function parse(tokens: Token[], source?: string): Program {
     };
 
     const typeVars: string[] = [];
-    if (peek().type === 'KEYWORD' && peek().value === 'over') {
+    if (isWord(peek(), 'over') && tokens[pos + 1]?.type === 'IDENT') {
       advance(); // consume `over`
       const firstTv = consume('IDENT');
       const seenTv = new Set<string>();
@@ -1011,8 +1063,7 @@ export function parse(tokens: Token[], source?: string): Program {
       (cd as any).file = exportTok.file;
       return cd;
     }
-    if (peek().type === 'KEYWORD' && peek().value === 'mutable'
-        && tokens[pos + 1]?.type === 'KEYWORD' && tokens[pos + 1]?.value === 'struct') {
+    if (isWord(peek(), 'mutable') && isKw(tokens[pos + 1], 'struct')) {
       const sd = parseStructDeclaration(true, true);
       (sd as any).line = exportTok.line;
       (sd as any).col = exportTok.col;
@@ -1028,7 +1079,7 @@ export function parse(tokens: Token[], source?: string): Program {
       (sd as any).file = exportTok.file;
       return sd;
     }
-    if (peek().type === 'KEYWORD' && peek().value === 'type') {
+    if (isWord(peek(), 'type')) {
       const td = parseTypeAliasDeclaration(true);
       (td as any).line = exportTok.line;
       (td as any).col = exportTok.col;
@@ -1051,11 +1102,12 @@ export function parse(tokens: Token[], source?: string): Program {
   }
 
   function parseStructDeclaration(exported: boolean, mutable = false): StructDeclaration {
-    const mutableTok = mutable ? consume('KEYWORD', 'mutable') : null;
+    const mutableTok = mutable ? consumeWord('mutable') : null;
     const structTok = consume('KEYWORD', 'struct');
     const nameTok = consume('IDENT');
+    rejectReservedTypeName(nameTok, 'struct');
     const typeVars: string[] = [];
-    if (peek().type === 'KEYWORD' && peek().value === 'over') {
+    if (isWord(peek(), 'over')) {
       advance();
       const firstTv = consume('IDENT');
       const seenTv = new Set<string>();
@@ -1153,8 +1205,19 @@ export function parse(tokens: Token[], source?: string): Program {
     return node;
   }
 
+  // `optional` always means the optional type constructor in a type position,
+  // so a struct / alias of that name could never be referenced.
+  function rejectReservedTypeName(nameTok: Token, what: string): void {
+    if (nameTok.value === 'optional') {
+      throw new ParseError(
+        `cannot name a ${what} 'optional' — 'optional' is the optional type constructor`,
+        nameTok,
+      );
+    }
+  }
+
   function parseTypeAliasDeclaration(exported: boolean): TypeAliasDeclaration {
-    const typeTok = consume('KEYWORD', 'type');
+    const typeTok = consumeWord('type');
     if (functionBodyDepth > 0) {
       throw new ParseError(
         `'type' alias declarations may only appear at module top level`,
@@ -1162,6 +1225,7 @@ export function parse(tokens: Token[], source?: string): Program {
       );
     }
     const nameTok = consume('IDENT');
+    rejectReservedTypeName(nameTok, 'type alias');
     consume('KEYWORD', 'is');
     const body = parseTypeAnnotation();
     consumeNewline();
@@ -1235,7 +1299,7 @@ export function parse(tokens: Token[], source?: string): Program {
   }
 
   function parseExitRepeatStatement(): ExitRepeatStatement {
-    const exitTok = consume('KEYWORD', 'exit');
+    const exitTok = consumeWord('exit');
     const nextTok = peek();
     if (nextTok.type !== 'KEYWORD' || nextTok.value !== 'repeat') {
       throw new ParseError(
@@ -1251,7 +1315,7 @@ export function parse(tokens: Token[], source?: string): Program {
   }
 
   function parseNextRepeatStatement(): NextRepeatStatement {
-    const nextKwTok = consume('KEYWORD', 'next');
+    const nextKwTok = consumeWord('next');
     const after = peek();
     if (after.type !== 'KEYWORD' || after.value !== 'repeat') {
       throw new ParseError(
@@ -1371,7 +1435,8 @@ export function parse(tokens: Token[], source?: string): Program {
 
     let result: RepeatStatement;
 
-    if (next.type === 'KEYWORD' && next.value === 'forever') {
+    const afterNext = tokens[pos + 1];
+    if (isWord(next, 'forever') && (afterNext?.type === 'NEWLINE' || afterNext?.type === 'EOF')) {
       advance();
       result = { type: 'RepeatStatement', kind: 'forever', body: [] };
     } else if (next.type === 'KEYWORD' && next.value === 'with') {
@@ -1401,7 +1466,7 @@ export function parse(tokens: Token[], source?: string): Program {
         let toExpr: Expression;
         let stepExpr: Expression | undefined;
         let direction: 'up' | 'down';
-        if (peek().type === 'KEYWORD' && peek().value === 'down') {
+        if (isWord(peek(), 'down') && isKw(tokens[pos + 1], 'to')) {
           advance();
           consume('KEYWORD', 'to');
           toExpr = parseExpression();
@@ -1438,7 +1503,7 @@ export function parse(tokens: Token[], source?: string): Program {
       result = { type: 'RepeatStatement', kind: 'while', condition: cond, body: [] };
     } else {
       const count = parseExpression();
-      consume('KEYWORD', 'times');
+      consumeWord('times');
       result = { type: 'RepeatStatement', kind: 'times', count, body: [] };
     }
 
@@ -1506,8 +1571,8 @@ export function parse(tokens: Token[], source?: string): Program {
   // `read file EXPR` — sugar for reading a text file. Assigns the
   // resulting list of lines to `it`.
   function parseReadFileStatement(): ReadFileStatement {
-    consume('KEYWORD', 'read');
-    consume('KEYWORD', 'file');
+    consumeWord('read');
+    consumeWord('file');
     const path = parseExpression();
     consumeNewline();
     return { type: 'ReadFileStatement', path };
@@ -1626,7 +1691,7 @@ export function parse(tokens: Token[], source?: string): Program {
         updates.push({ name: fnTok.value, value });
       };
       parsePair();
-      while (peek().type === 'COMMA' && (tokens[pos + 1]?.type === 'IDENT' || (tokens[pos + 1]?.type === 'KEYWORD' && (!EXPRESSION_START_KEYWORDS.has(tokens[pos + 1].value) || tokens[pos + 1].value === 'length')))) {
+      while (peek().type === 'COMMA' && isFieldNameAfterComma(pos + 1)) {
         advance();
         parsePair();
       }
@@ -1766,20 +1831,20 @@ export function parse(tokens: Token[], source?: string): Program {
         op = '!=';
       } else if (next.type === 'KEYWORD' && next.value === 'less') {
         advance();
-        consume('KEYWORD', 'than');
+        consumeWord('than');
         op = '<';
         if (peek().type === 'KEYWORD' && peek().value === 'or' &&
-            tokens[pos + 1]?.type === 'KEYWORD' && tokens[pos + 1]?.value === 'equal') {
+            isWord(tokens[pos + 1], 'equal')) {
           advance(); advance();
           consume('KEYWORD', 'to');
           op = '<=';
         }
       } else if (next.type === 'KEYWORD' && next.value === 'greater') {
         advance();
-        consume('KEYWORD', 'than');
+        consumeWord('than');
         op = '>';
         if (peek().type === 'KEYWORD' && peek().value === 'or' &&
-            tokens[pos + 1]?.type === 'KEYWORD' && tokens[pos + 1]?.value === 'equal') {
+            isWord(tokens[pos + 1], 'equal')) {
           advance(); advance();
           consume('KEYWORD', 'to');
           op = '>=';
@@ -1787,10 +1852,10 @@ export function parse(tokens: Token[], source?: string): Program {
       } else if (next.type === 'KEYWORD' && next.value === 'at') {
         advance();
         const after = peek();
-        if (after.type === 'KEYWORD' && after.value === 'least') {
+        if (isWord(after, 'least')) {
           advance();
           op = '>=';
-        } else if (after.type === 'KEYWORD' && after.value === 'most') {
+        } else if (isWord(after, 'most')) {
           advance();
           op = '<=';
         } else {
@@ -1883,6 +1948,52 @@ export function parse(tokens: Token[], source?: string): Program {
       return { type: 'UnaryExpression', operator: '-', operand } as UnaryExpression;
     }
 
+    // Contextual (non-reserved) noun words. These are recognised by shape and
+    // take precedence over field access / identifiers — even inside index
+    // slots — whenever the shape matches.
+    if (tok.type === 'IDENT') {
+      const t1 = tokens[pos + 1];
+      if (tok.value === 'unique' && isKw(t1, 'list')) {
+        // `unique list of EXPR (, EXPR)*` — nonempty unique-list literal.
+        advance();
+        consume('KEYWORD', 'list');
+        consume('KEYWORD', 'of');
+        const elements: Expression[] = [];
+        elements.push(parsePrimary());
+        while (peek().type === 'COMMA') {
+          advance();
+          elements.push(parsePrimary());
+        }
+        return { type: 'UniqueListLiteral', kind: 'nonempty', elementType: null, elements } as UniqueListLiteral;
+      }
+      if (tok.value === 'last' && isKw(t1, 'character')) {
+        advance(); advance();
+        consume('KEYWORD', 'of');
+        const target = parsePrimary();
+        return { type: 'LastCharacterExpression', target } as LastCharacterExpression;
+      }
+      if (tok.value === 'last' && isKw(t1, 'item')) {
+        advance(); advance();
+        consume('KEYWORD', 'of');
+        const target = parsePrimary();
+        return { type: 'LastItemExpression', target } as LastItemExpression;
+      }
+      if (tok.value === 'length' && isKw(t1, 'of')) {
+        advance(); advance();
+        const target = parsePrimary();
+        return { type: 'LengthExpression', target } as LengthExpression;
+      }
+      // `lines of file EXPR` — read text file into a list of strings. When
+      // nothing expression-like follows `file`, `lines of file` is ordinary
+      // field access on a binding named `file`.
+      if (tok.value === 'lines' && isKw(t1, 'of') && isWord(tokens[pos + 2], 'file')
+          && tokens[pos + 3] !== undefined && canStartExpression(tokens[pos + 3])) {
+        advance(); advance(); advance();
+        const path = parsePrimary();
+        return { type: 'ReadFileLinesExpression', path } as ReadFileLinesExpression;
+      }
+    }
+
     // List literals and list-read prefix forms
     if (tok.type === 'KEYWORD') {
       if (tok.value === 'dictionary') {
@@ -1901,19 +2012,6 @@ export function parse(tokens: Token[], source?: string): Program {
           parseEntry();
         }
         return { type: 'DictionaryLiteral', kind: 'nonempty', keyType: null, valueType: null, entries } as DictionaryLiteral;
-      }
-      if (tok.value === 'unique') {
-        // `unique list of EXPR (, EXPR)*` — nonempty unique-list literal.
-        advance();
-        consume('KEYWORD', 'list');
-        consume('KEYWORD', 'of');
-        const elements: Expression[] = [];
-        elements.push(parsePrimary());
-        while (peek().type === 'COMMA') {
-          advance();
-          elements.push(parsePrimary());
-        }
-        return { type: 'UniqueListLiteral', kind: 'nonempty', elementType: null, elements } as UniqueListLiteral;
       }
       if (tok.value === 'list') {
         // `list of EXPR (, EXPR)*` — nonempty list literal.
@@ -1948,13 +2046,13 @@ export function parse(tokens: Token[], source?: string): Program {
         // `empty optional T` — an absent optional with an explicit type.
         // parseTypeAnnotation consumes `optional T` (and rejects
         // `optional optional T` as redundant).
-        if (peek().type === 'KEYWORD' && peek().value === 'optional') {
+        if (isWord(peek(), 'optional')) {
           const optionalType = parseTypeAnnotation();
           const node: import('./ast').NoneLiteral = { type: 'NoneLiteral', optionalType };
           return withLoc(node, tok);
         }
         // `empty unique list of T`
-        if (peek().type === 'KEYWORD' && peek().value === 'unique') {
+        if (isWord(peek(), 'unique') && isKw(tokens[pos + 1], 'list')) {
           advance();
           consume('KEYWORD', 'list');
           consume('KEYWORD', 'of');
@@ -2003,25 +2101,6 @@ export function parse(tokens: Token[], source?: string): Program {
         const target = parsePrimary();
         return { type: 'ItemAccessExpression', index, target } as ItemAccessExpression;
       }
-      if (tok.value === 'last') {
-        advance();
-        if (peek().type === 'KEYWORD' && peek().value === 'character') {
-          advance();
-          consume('KEYWORD', 'of');
-          const target = parsePrimary();
-          return { type: 'LastCharacterExpression', target } as LastCharacterExpression;
-        }
-        consume('KEYWORD', 'item');
-        consume('KEYWORD', 'of');
-        const target = parsePrimary();
-        return { type: 'LastItemExpression', target } as LastItemExpression;
-      }
-      if (tok.value === 'length') {
-        advance();
-        consume('KEYWORD', 'of');
-        const target = parsePrimary();
-        return { type: 'LengthExpression', target } as LengthExpression;
-      }
       if (tok.value === 'character') {
         // Two forms:
         //   `character N of S`     → CharacterAccessExpression (existing)
@@ -2066,14 +2145,6 @@ export function parse(tokens: Token[], source?: string): Program {
         const target = parsePrimary();
         return { type: 'ListSliceExpression', from, to, target } as ListSliceExpression;
       }
-      if (tok.value === 'lines') {
-        // `lines of file EXPR` — read text file into a list of strings.
-        advance();
-        consume('KEYWORD', 'of');
-        consume('KEYWORD', 'file');
-        const path = parsePrimary();
-        return { type: 'ReadFileLinesExpression', path } as ReadFileLinesExpression;
-      }
       if (tok.value === 'make') {
         // `make NAME with FIELD EXPR (, FIELD EXPR)*`
         const makeTok = advance();
@@ -2104,7 +2175,7 @@ export function parse(tokens: Token[], source?: string): Program {
           });
         };
         parsePair();
-        while (peek().type === 'COMMA' && (tokens[pos + 1]?.type === 'IDENT' || (tokens[pos + 1]?.type === 'KEYWORD' && (!EXPRESSION_START_KEYWORDS.has(tokens[pos + 1].value) || tokens[pos + 1].value === 'length')))) {
+        while (peek().type === 'COMMA' && isFieldNameAfterComma(pos + 1)) {
           advance();
           parsePair();
         }

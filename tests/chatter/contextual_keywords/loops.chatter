@@ -1,0 +1,39 @@
+# `times`, `forever`, `down`, `next`, `exit` used as names alongside the
+# loop constructs that use them as keywords.
+variable times is 3
+repeat times times
+    say "counted"
+end repeat
+
+constant forever is 2
+repeat forever times
+    say "forever is a count here"
+end repeat
+
+variable next is 0
+repeat with i from 1 to 5
+    if i is 2
+        next repeat
+    end if
+    add i to next
+end repeat
+say next
+
+variable exit is 0
+repeat forever
+    add 1 to exit
+    if exit is at least 4
+        exit repeat
+    end if
+end repeat
+say exit
+
+function down takes number n returns number is
+    return n - 1
+end function
+down 10
+say it
+constant down_from is 3
+repeat with k from down_from down to 1
+    say k
+end repeat

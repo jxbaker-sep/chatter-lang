@@ -1,0 +1,42 @@
+# Struct fields, params, labels and variables named `type`, `optional`,
+# `unique`, `mutable`, `over`, `lines`, `last`, `length`.
+struct Token
+    string type
+    optional number optional
+    unique list of string unique
+    number last
+end struct
+
+mutable struct Box over T
+    T value
+    number length
+end struct
+
+struct Doc
+    list of string lines
+end struct
+
+function describe takes Token tok over number extra returns string is
+    return type of tok & " " & (last of tok + extra)
+end function
+
+constant t is make Token with type "word", optional 4, unique (unique list of "a", "a"), last 2
+say type of t
+say optional of t
+say unique of t
+describe t over 10
+say it
+
+variable mutable is 1
+add 1 to mutable
+say mutable
+
+constant b is make Box with value "x", length 3
+say length of b
+expect b is not empty
+
+constant file is make Doc with lines list of "one", "two"
+say lines of file
+say the lines of file
+constant optional is empty optional number
+say optional is empty optional number

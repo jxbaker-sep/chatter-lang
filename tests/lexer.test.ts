@@ -109,7 +109,9 @@ describe('Lexer', () => {
     const tokens = lex('repeat 3 times\n    say "hi"\nend repeat');
     const kws = tokens.filter(t => t.type === 'KEYWORD').map(t => t.value);
     expect(kws).toContain('repeat');
-    expect(kws).toContain('times');
+    // `times` is contextual (not reserved) — lexes as IDENT.
+    expect(kws).not.toContain('times');
+    expect(tokens.find(t => t.value === 'times')?.type).toBe('IDENT');
     expect(kws).toContain('end');
     const tokens2 = lex('repeat with i from 1 to 5\n    say i\nend repeat');
     const kws2 = tokens2.filter(t => t.type === 'KEYWORD').map(t => t.value);
@@ -120,17 +122,23 @@ describe('Lexer', () => {
     expect(tokens3.filter(t => t.type === 'KEYWORD').map(t => t.value)).toContain('while');
     const tokens4 = lex('repeat with i from 10 down to 1\n    say i\nend repeat');
     const kws4 = tokens4.filter(t => t.type === 'KEYWORD').map(t => t.value);
-    expect(kws4).toContain('down');
+    expect(kws4).not.toContain('down');
     const tokens5 = lex('repeat forever\n    exit repeat\nend repeat');
     const kws5 = tokens5.filter(t => t.type === 'KEYWORD').map(t => t.value);
-    expect(kws5).toContain('forever');
+    expect(kws5).not.toContain('forever');
+    expect(kws5).not.toContain('exit');
+    expect(tokens5.find(t => t.value === 'forever')?.type).toBe('IDENT');
   });
 
   test('comparison words tokenize as KEYWORDs', () => {
     const tokens = lex('if a is less than b and c is at least d and e is greater than f and g is at most h\n    say 1\nend if');
     const kws = new Set(tokens.filter(t => t.type === 'KEYWORD').map(t => t.value));
-    for (const w of ['less', 'greater', 'than', 'at', 'least', 'most']) {
+    for (const w of ['less', 'greater', 'at']) {
       expect(kws.has(w)).toBe(true);
+    }
+    // `than`, `least`, `most` are contextual (not reserved).
+    for (const w of ['than', 'least', 'most']) {
+      expect(kws.has(w)).toBe(false);
     }
   });
 
@@ -147,9 +155,12 @@ describe('Lexer', () => {
     const src = 'constant l is list of 1, 2\nempty list of number\nlast item of l\nlength of l\nl contains 1\nappend 1 to l\nprepend 1 to l\ninsert 1 at 1 in l\nremove item 1 from l\nrepeat with x in l\n    say x\nend repeat';
     const tokens = lex(src);
     const kws = new Set(tokens.filter(t => t.type === 'KEYWORD').map(t => t.value));
-    for (const w of ['list', 'of', 'empty', 'item', 'last', 'length', 'contains', 'append', 'prepend', 'insert', 'in', 'remove']) {
+    for (const w of ['list', 'of', 'empty', 'item', 'contains', 'append', 'prepend', 'insert', 'in', 'remove']) {
       expect(kws.has(w)).toBe(true);
     }
+    // `last` and `length` are contextual (not reserved).
+    expect(kws.has('last')).toBe(false);
+    expect(kws.has('length')).toBe(false);
   });
 
   test('reserves character and characters keywords', () => {

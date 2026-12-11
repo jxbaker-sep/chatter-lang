@@ -1,0 +1,28 @@
+# `read`, `type`, `file`, `lines` as function / variable names alongside
+# `read file`, `lines of file`, and `type` aliases.
+type Count is number
+
+function read takes string what returns string is
+    return "read " & what
+end function
+
+function type takes string what is
+    say "typed " & what
+end function
+
+constant file is "tests/chatter/fixtures/greek.txt"
+constant lines is lines of file file
+say length of lines
+read file file
+say item 1 of it
+read "book"
+say it
+type "letter"
+
+constant n is the length of lines of file "tests/chatter/fixtures/greek.txt"
+say n
+constant c is 7
+function show takes Count x is
+    say x
+end function
+show c

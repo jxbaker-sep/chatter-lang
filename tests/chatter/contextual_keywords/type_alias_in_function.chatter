@@ -1,0 +1,4 @@
+function f is
+    type Inner is number
+end function
+f

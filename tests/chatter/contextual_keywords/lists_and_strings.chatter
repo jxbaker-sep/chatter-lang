@@ -1,0 +1,16 @@
+# `length`, `last`, `unique` as names next to the list/string forms.
+constant xs is list of 10, 20, 30
+variable length is length of xs
+say length
+change length to the length of "hello"
+say length
+constant last is last item of xs
+say last
+constant c is the last character of "abc"
+say c
+say item end of xs
+say character (length) of "hello"
+constant unique is unique list of 1, 2, 2, 3
+say unique
+constant u2 is empty unique list of number
+say length of u2

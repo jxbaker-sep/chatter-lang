@@ -22,25 +22,28 @@ export interface Token {
   file?: string;
 }
 
+// Words that read like keywords but are NOT reserved — they lex as IDENT and
+// are recognised contextually by the parser: times, forever, down, than,
+// least, most, equal, over, file, unique, mutable, optional, lines, length,
+// last, type, read, next, exit (plus the, an, code, value, keys, values, be,
+// contain, does, a, digit, letter, whitespace, result, then, format).
 const KEYWORDS = new Set([
-  'say', 'constant', 'to', 'function', 'over', 'takes', 'returns', 'is', 'end', 'return',
+  'say', 'constant', 'to', 'function', 'takes', 'returns', 'is', 'end', 'return',
   'true', 'false', 'not', 'and', 'or', 'if', 'else',
-  'repeat', 'times', 'with', 'from', 'down', 'while', 'forever', 'exit', 'next',
-  'less', 'greater', 'than', 'at', 'least', 'most', 'equal',
+  'repeat', 'with', 'from', 'while',
+  'less', 'greater', 'at',
   'variable', 'change', 'add', 'subtract', 'multiply', 'divide', 'by', 'mod',
-  'list', 'of', 'empty', 'unique', 'dictionary',
-  'item', 'last', 'length', 'contains',
+  'list', 'of', 'empty', 'dictionary',
+  'item', 'contains',
   'append', 'prepend', 'insert', 'in', 'remove',
   'character', 'characters',
   'items',
-  'read', 'file', 'lines',
   'expect', 'fail',
   'use', 'export',
   'struct', 'make',
-  'type',
   'sort', 'map', 'filter', 'reduce',
   'using', 'where', 'starting', 'ascending', 'descending', 'accumulator',
-  'optional', 'none', 'mutable',
+  'none',
 ]);
 const TYPES = new Set(['number', 'boolean', 'string']);
 

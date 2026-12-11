@@ -1,0 +1,15 @@
+# `than`, `least`, `most`, `equal` as names next to the comparison forms.
+constant than is 5
+constant least is 1
+constant most is 10
+constant equal is 5
+say than is less than most
+say than is greater than least
+say than is at least least
+say than is at most most
+say equal is less than or equal to than
+say equal is greater than or equal to than
+expect than to be at least least
+expect than to be at most most
+expect than to be less than most
+expect than to be greater than least

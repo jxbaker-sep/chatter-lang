@@ -2932,8 +2932,17 @@ export class Compiler {
       // Every callable name (local function, import, generic) is known at
       // compile time, so an unknown name is a compile error rather than a
       // runtime failure when the call is first reached.
+      // `exit` / `next` / `read` / `type` are contextual words: when the
+      // keyword shape doesn't match they parse as calls. Point at the
+      // intended construct rather than only reporting an unknown function.
+      const hints: Record<string, string> = {
+        exit: ` — did you mean 'exit repeat'? (expected 'repeat' after 'exit')`,
+        next: ` — did you mean 'next repeat'? (expected 'repeat' after 'next')`,
+        read: ` — did you mean 'read file PATH'?`,
+      };
+      const hint = Object.prototype.hasOwnProperty.call(hints, stmt.name) ? hints[stmt.name] : '';
       throw new CompileError(
-        `Undefined function: '${stmt.name}' (is it missing from a 'use ... from' import?)`,
+        `Undefined function: '${stmt.name}' (is it missing from a 'use ... from' import?)${hint}`,
         this.currentLoc,
       );
     }

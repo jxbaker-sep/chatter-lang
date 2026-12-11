@@ -1,0 +1,6 @@
+mutable struct P
+    number x
+end struct
+function f takes mutable P p is
+    say x of p
+end function
